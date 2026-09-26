@@ -17,6 +17,15 @@
                 <input type="text" name="newUserName" id="newUserName" class="form-control" style="flex: 1; margin-right: 8px;" value="@account.get.userName" aria-label="New user name"/>
                 <input type="submit" class="btn btn-danger" value="Rename"/>
               </div>
+              @if(context.settings.ldapAuthentication){
+                <div class="alert alert-warning" style="margin-top: 8px;">
+                  <strong>Warning: LDAP authentication is enabled.</strong>
+                  GitBucket matches LDAP sign-ins to accounts by user name. After the rename, this user can't sign in
+                  until their directory user name is changed to the new name. Signing in with the old name either fails
+                  or creates a new, empty account with the old name. If a directory user already has the new name,
+                  they will sign in as this account.
+                </div>
+              }
             </fieldset>
           </div>
         </div>
