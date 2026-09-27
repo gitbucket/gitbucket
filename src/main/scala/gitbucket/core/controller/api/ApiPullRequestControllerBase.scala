@@ -232,7 +232,7 @@ trait ApiPullRequestControllerBase extends ControllerBase {
    * https://docs.github.com/en/rest/reference/pulls#merge-a-pull-request
    */
   put("/api/v3/repos/:owner/:repository/pulls/:id/merge")(writableUsersOnly { repository =>
-    LockUtil.lock(s"${repository.owner}/${repository.name}") {
+    LockUtil.lockRepository(repository.owner, repository.name) {
       (for {
         // TODO: crash when body is empty
         data <- extractFromJsonBody[MergeAPullRequest]
