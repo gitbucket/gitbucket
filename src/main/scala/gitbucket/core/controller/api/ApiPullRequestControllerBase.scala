@@ -232,68 +232,74 @@ trait ApiPullRequestControllerBase extends ControllerBase {
    * https://docs.github.com/en/rest/reference/pulls#merge-a-pull-request
    */
   put("/api/v3/repos/:owner/:repository/pulls/:id/merge")(writableUsersOnly { repository =>
-    (for {
-      // TODO: crash when body is empty
-      // TODO: Implement sha parameter
-      data <- extractFromJsonBody[MergeAPullRequest]
-      issueId <- params("id").toIntOpt
-      (issue, pullReq) <- getPullRequest(repository.owner, repository.name, issueId)
-    } yield {
-      if (checkConflict(repository.owner, repository.name, pullReq.branch, issueId).isDefined) {
-        Conflict(
-          JsonFormat(
-            FailToMergePrResponse(
-              message = "Head branch was modified. Review and try the merge again.",
-              documentation_url = "https://docs.github.com/en/rest/reference/pulls#merge-a-pull-request",
-            )
-          )
-        )
-      } else {
-        if (issue.closed) {
-          MethodNotAllowed(
+    LockUtil.lock(s"${repository.owner}/${repository.name}") {
+      (for {
+        // TODO: crash when body is empty
+        data <- extractFromJsonBody[MergeAPullRequest]
+        issueId <- params("id").toIntOpt
+        (issue, pullReq) <- getPullRequest(repository.owner, repository.name, issueId)
+      } yield {
+        val headMismatch = data.sha.exists { sha =>
+          sha != pullReq.commitIdTo || Using.resource(Git.open(getRepositoryDir(repository.owner, repository.name))) {
+            git => !Option(git.getRepository.resolve(s"refs/pull/$issueId/head")).exists(_.name() == sha)
+          }
+        }
+        if (headMismatch || checkConflict(repository.owner, repository.name, pullReq.branch, issueId).isDefined) {
+          Conflict(
             JsonFormat(
               FailToMergePrResponse(
-                message = "Pull Request is not mergeable, Closed",
+                message = "Head branch was modified. Review and try the merge again.",
                 documentation_url = "https://docs.github.com/en/rest/reference/pulls#merge-a-pull-request",
               )
             )
           )
         } else {
-          val strategy =
-            if (data.merge_method.getOrElse("merge-commit") == "merge") "merge-commit"
-            else data.merge_method.getOrElse("merge-commit")
-          mergePullRequest(
-            repository,
-            issueId,
-            context.loginAccount.get,
-            data.commit_message.getOrElse(""), // TODO: Implement commit_title
-            strategy,
-            pullReq.isDraft,
-            context.settings
-          ) match {
-            case Right(objectId) =>
-              Ok(
-                JsonFormat(
-                  SuccessToMergePrResponse(
-                    sha = objectId.toString,
-                    merged = true,
-                    message = "Pull Request successfully merged"
-                  )
+          if (issue.closed) {
+            MethodNotAllowed(
+              JsonFormat(
+                FailToMergePrResponse(
+                  message = "Pull Request is not mergeable, Closed",
+                  documentation_url = "https://docs.github.com/en/rest/reference/pulls#merge-a-pull-request",
                 )
               )
-            case Left(message) =>
-              MethodNotAllowed(
-                JsonFormat(
-                  FailToMergePrResponse(
-                    message = "Pull Request is not mergeable",
-                    documentation_url = "https://docs.github.com/en/rest/reference/pulls#merge-a-pull-request",
+            )
+          } else {
+            val strategy =
+              if (data.merge_method.getOrElse("merge-commit") == "merge") "merge-commit"
+              else data.merge_method.getOrElse("merge-commit")
+            mergePullRequest(
+              repository,
+              issueId,
+              context.loginAccount.get,
+              data.commit_message.getOrElse(""), // TODO: Implement commit_title
+              strategy,
+              pullReq.isDraft,
+              context.settings
+            ) match {
+              case Right(objectId) =>
+                Ok(
+                  JsonFormat(
+                    SuccessToMergePrResponse(
+                      sha = objectId.toString,
+                      merged = true,
+                      message = "Pull Request successfully merged"
+                    )
                   )
                 )
-              )
+              case Left(message) =>
+                MethodNotAllowed(
+                  JsonFormat(
+                    FailToMergePrResponse(
+                      message = "Pull Request is not mergeable",
+                      documentation_url = "https://docs.github.com/en/rest/reference/pulls#merge-a-pull-request",
+                    )
+                  )
+                )
+            }
           }
         }
-      }
-    })
+      }).getOrElse(NotFound())
+    }
   })
 
   /*

@@ -987,6 +987,53 @@ class ApiIntegrationTest extends AnyFunSuite {
     }
   }
 
+  test("PUT merge pull request checks the optional head SHA") {
+    Using.resource(new TestingGitBucketServer(19999)) { server =>
+      val repo = server.client("root", "root").createRepository("pulls_merge_sha_test").autoInit(true).create()
+      val baseSha = repo.getBranch("main").getSHA1
+
+      def createPull(branch: String): (Int, String) = {
+        repo.createRef(s"refs/heads/$branch", baseSha)
+        repo.createContent().content(branch).path(s"$branch.txt").message("Add file").branch(branch).commit()
+        val response = server.postApi(
+          "/api/v3/repos/root/pulls_merge_sha_test/pulls",
+          s"""{"title":"$branch","head":"$branch","base":"main"}""",
+          "root",
+          "root"
+        )
+        assert(response.status == 200, response.body)
+        val pull = parse(response.body)
+        ((pull \ "number").extract[Int], (pull \ "head" \ "sha").extract[String])
+      }
+
+      def merge(number: Int, body: String) =
+        server.putApi(s"/api/v3/repos/root/pulls_merge_sha_test/pulls/$number/merge", body, "root", "root")
+
+      val (number, oldSha) = createPull("with-sha")
+      repo.createContent().content("more").path("more.txt").message("Update head").branch("with-sha").commit()
+      val newSha = repo.getBranch("with-sha").getSHA1
+      assert(newSha != oldSha)
+
+      val stale = merge(number, s"""{"sha":"$oldSha"}""")
+      assert(stale.status == 409, stale.body)
+      assert(
+        (parse(stale.body) \ "message").extract[String] == "Head branch was modified. Review and try the merge again."
+      )
+      assert(repo.getBranch("main").getSHA1 == baseSha)
+      val pull = server.getApi(s"/api/v3/repos/root/pulls_merge_sha_test/pulls/$number", "root", "root")
+      assert((parse(pull.body) \ "state").extract[String] == "open")
+
+      val matching = merge(number, s"""{"sha":"$newSha"}""")
+      assert(matching.status == 200, matching.body)
+      assert((parse(matching.body) \ "merged").extract[Boolean])
+
+      val (withoutSha, _) = createPull("without-sha")
+      val omitted = merge(withoutSha, """{"merge_method":"merge"}""")
+      assert(omitted.status == 200, omitted.body)
+      assert((parse(omitted.body) \ "merged").extract[Boolean])
+    }
+  }
+
   test("POST /repos/:owner/:repo/releases creates a release with the given tag and body") {
     Using.resource(new TestingGitBucketServer(19999)) { server =>
       val github = server.client("root", "root")

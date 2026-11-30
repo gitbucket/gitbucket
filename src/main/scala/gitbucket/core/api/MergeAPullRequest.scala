@@ -6,8 +6,7 @@ package gitbucket.core.api
 case class MergeAPullRequest(
   commit_title: Option[String],
   commit_message: Option[String],
-  /* TODO: Not Implemented
-  sha: Option[String],*/
+  sha: Option[String],
   merge_method: Option[String]
 )
 
