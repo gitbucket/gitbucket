@@ -1,8 +1,22 @@
 package gitbucket.core.util
 
 import gitbucket.core.service.SystemSettingsService.{WebHook, WebHookBlockPrivateAddress, WebHookWhitelist}
+import org.apache.http.HttpHost
+import org.apache.http.client.protocol.HttpClientContext
+import org.apache.http.config.{RegistryBuilder, SocketConfig}
+import org.apache.http.conn.socket.{ConnectionSocketFactory, PlainConnectionSocketFactory}
+import org.apache.http.conn.ssl.SSLConnectionSocketFactory
+import org.apache.http.conn.{DnsResolver, HttpClientConnectionManager, HttpClientConnectionOperator}
+import org.apache.http.conn.ManagedHttpClientConnection
+import org.apache.http.impl.conn.{
+  BasicHttpClientConnectionManager,
+  DefaultHttpClientConnectionOperator,
+  SystemDefaultDnsResolver
+}
+import org.apache.http.protocol.HttpContext
 import org.slf4j.LoggerFactory
 
+import java.net.{InetAddress, InetSocketAddress}
 import java.util.concurrent.ConcurrentHashMap
 import scala.util.Try
 
@@ -34,13 +48,76 @@ object OutboundRequests {
       }
       true
     } else {
-      lazy val whitelisted = settings.whitelist.exists(range => HttpClientUtil.inIpRange(range, host))
-      val allowed = !HttpClientUtil.isPrivateAddress(host) || whitelisted
-      if (!allowed) {
-        warnAtMostHourly(s"Blocked request to private address $host: $target")
-      }
-      allowed
+      isAllowed(settings, host, InetAddress.getAllByName(host).toSeq, target)
     }
+  }
+
+  /**
+   * Whether a request to the host, which resolved to the addresses, is allowed while private addresses are blocked:
+   * every private address must be on the whitelist, by itself or by the host.
+   */
+  private[util] def isAllowed(
+    settings: WebHook,
+    host: String,
+    addresses: Seq[InetAddress],
+    target: => String
+  ): Boolean = {
+    def whitelisted(address: InetAddress): Boolean =
+      settings.whitelist.exists { range =>
+        Seq(host, address.getHostAddress).exists(value => Try(HttpClientUtil.inIpRange(range, value)).getOrElse(false))
+      }
+    val allowed = addresses.forall(address => !HttpClientUtil.isPrivateAddress(address) || whitelisted(address))
+    if (!allowed) {
+      warnAtMostHourly(s"Blocked request to private address $host: $target")
+    }
+    allowed
+  }
+
+  /**
+   * A connection manager for an HttpClient that sends requests to a user-supplied URL. While private addresses are
+   * blocked, it checks the addresses a host resolves to when it connects, so the client connects only to checked
+   * addresses: a host that resolves to another address than at the check by [[isAllowed]], or a redirect to a private
+   * address, is blocked as well. Connections through a proxy are not checked here; the proxy resolves the host.
+   */
+  def connectionManager(settings: WebHook, target: => String): HttpClientConnectionManager = {
+    val registry = RegistryBuilder
+      .create[ConnectionSocketFactory]()
+      .register("http", PlainConnectionSocketFactory.getSocketFactory)
+      .register("https", SSLConnectionSocketFactory.getSystemSocketFactory)
+      .build()
+    val proxied = new DefaultHttpClientConnectionOperator(registry, null, null)
+    val direct =
+      if (!settings.blockPrivateAddress) proxied
+      else {
+        val checkingResolver = new DnsResolver {
+          override def resolve(host: String): Array[InetAddress] = {
+            val addresses = SystemDefaultDnsResolver.INSTANCE.resolve(host)
+            if (!isAllowed(settings, host, addresses.toSeq, target)) {
+              throw new BlockedAddressException(s"Illegal address: $host")
+            }
+            addresses
+          }
+        }
+        new DefaultHttpClientConnectionOperator(registry, null, checkingResolver)
+      }
+    val operator = new HttpClientConnectionOperator {
+      override def connect(
+        conn: ManagedHttpClientConnection,
+        host: HttpHost,
+        localAddress: InetSocketAddress,
+        connectTimeout: Int,
+        socketConfig: SocketConfig,
+        context: HttpContext
+      ): Unit = {
+        val route = HttpClientContext.adapt(context).getHttpRoute
+        val viaProxy = route != null && route.getProxyHost != null
+        (if (viaProxy) proxied else direct).connect(conn, host, localAddress, connectTimeout, socketConfig, context)
+      }
+
+      override def upgrade(conn: ManagedHttpClientConnection, host: HttpHost, context: HttpContext): Unit =
+        direct.upgrade(conn, host, context)
+    }
+    new BasicHttpClientConnectionManager(operator, null)
   }
 
   /** Log the changes an admin made to the settings. */

@@ -1,6 +1,6 @@
 package gitbucket.core.util
 
-import java.net.{Inet4Address, InetAddress}
+import java.net.{Inet4Address, Inet6Address, InetAddress}
 
 import gitbucket.core.service.SystemSettingsService
 import org.apache.commons.net.util.SubnetUtils
@@ -37,17 +37,26 @@ object HttpClientUtil {
     Using.resource(builder.build())(f)
   }
 
-  def isPrivateAddress(address: String): Boolean = {
-    val ipAddress = InetAddress.getByName(address)
+  /** Whether any of the addresses the host resolves to is private. */
+  def isPrivateAddress(address: String): Boolean =
+    InetAddress.getAllByName(address).exists(isPrivateAddress)
+
+  def isPrivateAddress(ipAddress: InetAddress): Boolean =
     ipAddress.isAnyLocalAddress ||
-    ipAddress.isSiteLocalAddress ||
-    ipAddress.isLinkLocalAddress ||
-    ipAddress.isLoopbackAddress ||
-    isSharedAddressSpace(ipAddress)
-  }
+      ipAddress.isSiteLocalAddress ||
+      ipAddress.isLinkLocalAddress ||
+      ipAddress.isLoopbackAddress ||
+      isSharedAddressSpace(ipAddress) ||
+      isUniqueLocalAddress(ipAddress)
 
   private def isSharedAddressSpace(ipAddress: InetAddress): Boolean = ipAddress match {
     case ipv4: Inet4Address => sharedAddressSpace.isInRange(ipv4.getHostAddress)
+    case _                  => false
+  }
+
+  /** fc00::/7, IPv6 unique local addresses (RFC 4193). */
+  private def isUniqueLocalAddress(ipAddress: InetAddress): Boolean = ipAddress match {
+    case ipv6: Inet6Address => (ipv6.getAddress()(0) & 0xfe) == 0xfc
     case _                  => false
   }
 

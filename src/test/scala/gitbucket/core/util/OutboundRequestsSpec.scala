@@ -3,11 +3,18 @@ package gitbucket.core.util
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.sun.net.httpserver.HttpServer
 import gitbucket.core.service.SystemSettingsService.WebHook
+import org.apache.http.HttpHost
+import org.apache.http.client.methods.HttpGet
+import org.apache.http.impl.client.HttpClientBuilder
 import org.scalatest.funsuite.AnyFunSuite
 import org.slf4j.LoggerFactory
 
+import java.net.{InetAddress, InetSocketAddress}
+import java.util.concurrent.atomic.AtomicInteger
 import scala.jdk.CollectionConverters.*
+import scala.util.Using
 
 class OutboundRequestsSpec extends AnyFunSuite {
 
@@ -55,6 +62,83 @@ class OutboundRequestsSpec extends AnyFunSuite {
 
   test("isAllowed leaves unknown hosts to the client while blocking is off") {
     assert(logged(OutboundRequests.isAllowed(notBlocking, "unknown.invalid", "unknown test")) == (true, Nil))
+  }
+
+  private def address(host: String, ip: Int*): InetAddress = InetAddress.getByAddress(host, ip.map(_.toByte).toArray)
+
+  test("isAllowed blocks a host when any of its addresses is private") {
+    val public = address("mixed.example", 8, 8, 8, 8)
+    val loopback = address("mixed.example", 127, 0, 0, 1)
+    assert(logged(OutboundRequests.isAllowed(blocking, "mixed.example", Seq(public), "mixed test")) == (true, Nil))
+    assert(
+      logged(OutboundRequests.isAllowed(blocking, "mixed.example", Seq(public, loopback), "mixed test")) ==
+        (false, List("WARN Blocked request to private address mixed.example: mixed test"))
+    )
+  }
+
+  test("isAllowed matches the whitelist against the host and each address it resolves to") {
+    val loopback = address("hook.example", 127, 0, 0, 1)
+    val siteLocal = address("hook.example", 10, 0, 0, 1)
+    val byRange = blocking.copy(whitelist = Seq("127.0.0.0/8"))
+    val byName = blocking.copy(whitelist = Seq("hook.example"))
+    assert(OutboundRequests.isAllowed(byRange, "hook.example", Seq(loopback), "whitelist test"))
+    assert(!OutboundRequests.isAllowed(byRange, "hook.example", Seq(loopback, siteLocal), "whitelist test"))
+    assert(OutboundRequests.isAllowed(byName, "hook.example", Seq(loopback, siteLocal), "whitelist test"))
+  }
+
+  /** Runs f with the port of a local HTTP server that answers 200, or redirects requests to /redirect to `location`. */
+  private def withServer[T](location: String = "")(f: (Int, AtomicInteger) => T): T = {
+    val requests = new AtomicInteger()
+    val server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext(
+      "/",
+      exchange => {
+        requests.incrementAndGet()
+        if (exchange.getRequestURI.getPath == "/redirect") {
+          exchange.getResponseHeaders.add("Location", location)
+          exchange.sendResponseHeaders(302, -1)
+        } else {
+          exchange.sendResponseHeaders(200, -1)
+        }
+        exchange.close()
+      }
+    )
+    server.start()
+    try f(server.getAddress.getPort, requests)
+    finally server.stop(0)
+  }
+
+  private def get(settings: WebHook, url: String, proxy: Option[HttpHost] = None): Int = {
+    val builder = HttpClientBuilder.create.setConnectionManager(OutboundRequests.connectionManager(settings, "test"))
+    proxy.foreach(builder.setProxy)
+    Using.resource(builder.build()) { client =>
+      Using.resource(client.execute(new HttpGet(url)))(_.getStatusLine.getStatusCode)
+    }
+  }
+
+  test("connectionManager checks the address the client connects to") {
+    withServer() { (port, requests) =>
+      intercept[OutboundRequests.BlockedAddressException](get(blocking, s"http://127.0.0.1:$port/"))
+      assert(requests.get == 0)
+      assert(get(blocking.copy(whitelist = Seq("127.0.0.1")), s"http://127.0.0.1:$port/") == 200)
+      assert(get(notBlocking, s"http://127.0.0.1:$port/") == 200)
+      assert(requests.get == 2)
+    }
+  }
+
+  test("connectionManager blocks a redirect to a private address") {
+    withServer(location = "http://127.0.0.2/") { (port, requests) =>
+      val whitelisted = blocking.copy(whitelist = Seq("127.0.0.1"))
+      intercept[OutboundRequests.BlockedAddressException](get(whitelisted, s"http://127.0.0.1:$port/redirect"))
+      assert(requests.get == 1)
+    }
+  }
+
+  test("connectionManager doesn't check a connection to a proxy") {
+    withServer() { (port, requests) =>
+      assert(get(blocking, "http://hook.invalid/", proxy = Some(new HttpHost("127.0.0.1", port))) == 200)
+      assert(requests.get == 1)
+    }
   }
 
   test("logSettingsChange logs what an admin changed") {
