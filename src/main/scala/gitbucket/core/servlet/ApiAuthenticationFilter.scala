@@ -35,7 +35,8 @@ class ApiAuthenticationFilter extends Filter with AccessTokenService with Accoun
       }
       .orElse {
         // The account as it is now; a disabled or removed account is anonymous
-        Option(request.getSession.getAttribute(Keys.Session.LoginAccount).asInstanceOf[Account])
+        Option(request.getSession(false))
+          .flatMap(session => Option(session.getAttribute(Keys.Session.LoginAccount).asInstanceOf[Account]))
           .flatMap(account => getAccountByUserName(account.userName))
           .map(Right(_))
       } match {
