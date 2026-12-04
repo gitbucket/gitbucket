@@ -97,6 +97,9 @@ trait AccountService {
                   updateAccount(x.copy(fullName = ldapUserInfo.fullName))
                   getAccountByUserName(ldapUserInfo.userName)
                 }
+              case None if !LDAPUtil.isUsableUserName(ldapUserInfo.userName) =>
+                logger.info(s"LDAP Authentication Failed: can't create an account named '${ldapUserInfo.userName}'.")
+                None
               case None => {
                 createAccount(
                   ldapUserInfo.userName,
