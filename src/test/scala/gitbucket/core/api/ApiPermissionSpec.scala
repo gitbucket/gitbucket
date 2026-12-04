@@ -345,4 +345,16 @@ class ApiPermissionSpec extends AnyFunSuite with BeforeAndAfterAll {
     assert(status == 401, "git-lfs asks for credentials")
     assert(lfsBatch("lfs_public", "upload", oid, content.length, Some("root"))._2.isDefined, "owner upload token")
   }
+
+  test("LFS tokens can't be changed") {
+    server.updateSettings("base_url" -> s"http://localhost:${server.port}")
+    server.client("root", "root").createRepository("lfs_token").autoInit(true).create()
+    val oid = "0" * 64
+    val (_, upload) = lfsBatch("lfs_token", "upload", oid, 1, Some("root"))
+    val Array(value, signature) = upload.get.split('.')
+    val decoded = new String(Base64.getUrlDecoder.decode(value), "UTF-8")
+    val otherOid = "1" * 64
+    val changed = Base64.getUrlEncoder.withoutPadding.encodeToString(decoded.replace(oid, otherOid).getBytes("UTF-8"))
+    assert(lfsTransfer("lfs_token", otherOid, s"$changed.$signature", Some("x"))._1 == 401)
+  }
 }

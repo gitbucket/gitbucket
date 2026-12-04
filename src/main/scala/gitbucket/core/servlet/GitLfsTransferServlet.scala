@@ -10,7 +10,7 @@ import org.json4s.Formats
 import org.json4s.jackson.Serialization._
 import org.apache.http.HttpStatus
 
-import scala.util.{Try, Using}
+import scala.util.Using
 
 /**
  * Provides GitLFS Transfer API
@@ -64,7 +64,7 @@ class GitLfsTransferServlet extends HttpServlet {
     res: HttpServletResponse
   ): Boolean = {
     val valid = Option(req.getHeader("Authorization"))
-      .flatMap(token => Try(StringUtil.decodeBlowfish(token).split(" ")).toOption)
+      .flatMap(token => StringUtil.verifyToken(token).map(_.split(" ")))
       .exists {
         case Array(expireAt, target, targetOperation, targetOid) =>
           target == s"$owner/$repository" && targetOperation == operation && targetOid == oid &&

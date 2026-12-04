@@ -176,4 +176,21 @@ class StringUtilSpec extends AnyFunSpec {
       assert((StringUtil.Utf8Bom(2) & 0xff) == 0xbf)
     }
   }
+
+  describe("signToken and verifyToken") {
+    it("should return the value of a signed token") {
+      assert(
+        StringUtil.verifyToken(StringUtil.signToken("123 root/repo upload abc")) == Some("123 root/repo upload abc")
+      )
+    }
+    it("should refuse a changed token") {
+      val Array(value, signature) = StringUtil.signToken("123 root/repo upload abc").split('.')
+      val other = StringUtil.signToken("123 root/other upload abc").split('.')
+      assert(StringUtil.verifyToken(s"${other(0)}.$signature") == None)
+      assert(StringUtil.verifyToken(s"$value.${other(1)}") == None)
+      assert(StringUtil.verifyToken(value) == None)
+      assert(StringUtil.verifyToken("not a token") == None)
+      assert(StringUtil.verifyToken("!!.??") == None)
+    }
+  }
 }
