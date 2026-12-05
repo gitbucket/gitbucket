@@ -61,7 +61,9 @@ object FlashMapSessionSupport {
       val req = request
       if (req != null) {
         request = null
-        req.getSession.setAttribute(FlashMapSupport.SessionKey, this)
+        // After the response is committed, the session cookie can't be sent: the entry is then for this request only.
+        try req.getSession.setAttribute(FlashMapSupport.SessionKey, this)
+        catch { case _: IllegalStateException => }
       }
     }
 

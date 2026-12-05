@@ -20,6 +20,11 @@ class FlashMapSessionSupportSpec extends ScalatraFunSuite {
       if (params.contains("keep")) flash.keep()
       "now"
     }
+    post("/late") {
+      response.flushBuffer()
+      flash("message") = "late"
+      "written"
+    }
     get("/session") { session.setAttribute("x", "y"); "session" }
   }
 
@@ -61,6 +66,10 @@ class FlashMapSessionSupportSpec extends ScalatraFunSuite {
       post("/now", "keep" -> "true") { assert(setsSession) }
       get("/message") { assert(body == "now") }
     }
+  }
+
+  test("writing the flash map after the response is committed without a session does not fail") {
+    post("/late") { assert(body == "written") }
   }
 
   test("with an existing session, the flash map works as before") {
