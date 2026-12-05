@@ -287,14 +287,15 @@ trait WebHookService {
     }
   }
 
+  private def describe(webHook: WebHook): String = webHook match {
+    case h: RepositoryWebHook => s"webhook of repository ${h.userName}/${h.repositoryName}"
+    case h: AccountWebHook    => s"webhook of account ${h.userName}"
+    case _                    => "webhook"
+  }
+
   private def validateTargetAddress(settings: SystemSettings, webHook: WebHook): Boolean = {
     val host = new java.net.URI(webHook.url).toURL.getHost
-    val target = webHook match {
-      case h: RepositoryWebHook => s"webhook of repository ${h.userName}/${h.repositoryName}"
-      case h: AccountWebHook    => s"webhook of account ${h.userName}"
-      case _                    => "webhook"
-    }
-    OutboundRequests.isAllowed(settings.webHook, host, target)
+    OutboundRequests.isAllowed(settings.webHook, host, describe(webHook))
   }
 
   def callWebHook(event: WebHook.Event, webHooks: List[WebHook], payload: WebHookPayload, settings: SystemSettings)(
@@ -329,6 +330,7 @@ trait WebHookService {
             // Closed on every path, also when the request fails or times out
             Using.resource(
               HttpClientBuilder.create.useSystemProperties
+                .setConnectionManager(OutboundRequests.connectionManager(settings.webHook, describe(webHook)))
                 .setDefaultRequestConfig(requestConfig)
                 .addInterceptorLast(itcp)
                 .build
