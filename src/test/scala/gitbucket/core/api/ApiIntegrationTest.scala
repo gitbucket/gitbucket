@@ -1173,4 +1173,93 @@ class ApiIntegrationTest extends AnyFunSuite {
       assert((parse(hook.body) \ "events").extract[List[String]] == List("push"))
     }
   }
+
+  test("POST /repos/:owner/:repo/releases/:tag/assets stores the whole file") {
+    Using.resource(new TestingGitBucketServer(19999)) { server =>
+      val github = server.client("root", "root")
+      val repo = github.createRepository("release_asset_test").autoInit(true).create()
+      repo.createRef("refs/tags/v1", repo.getBranch("main").getSHA1)
+      server.postApi(
+        "/api/v3/repos/root/release_asset_test/releases",
+        """{"tag_name":"v1","name":"v1"}""",
+        "root",
+        "root"
+      )
+
+      val content = Array.tabulate[Byte](3000000)(i => (i * 31 % 251).toByte)
+      val uploaded =
+        server.postBytesApi(
+          "/api/v3/repos/root/release_asset_test/releases/v1/assets?name=a.bin",
+          content,
+          "root",
+          "root"
+        )
+      assert(uploaded.status == 200, uploaded.body)
+      assert((parse(uploaded.body) \ "size").extract[Long] == content.length)
+      val fileId = (parse(uploaded.body) \ "file_id").extract[String]
+      val (status, downloaded) = server.getAnonymousBytes(s"/root/release_asset_test/releases/v1/assets/$fileId")
+      assert(status == 200)
+      val storedSize = downloaded.length
+      assert(storedSize == content.length)
+      assert(java.util.Arrays.equals(downloaded, content), "stored content differs")
+    }
+  }
+
+  test("GET /repos/:owner/:repo/commits returns consecutive pages") {
+    Using.resource(new TestingGitBucketServer(19999)) { server =>
+      val github = server.client("root", "root")
+      val repo = github.createRepository("commit_paging_test").autoInit(true).create()
+      (1 to 6).foreach { i =>
+        repo.createContent().branch("main").content(s"$i").message(s"Commit $i").path(s"file$i.txt").commit()
+      }
+
+      def shas(query: String): List[String] = {
+        val response = server.getApi(s"/api/v3/repos/root/commit_paging_test/commits?$query", "root", "root")
+        assert(response.status == 200, response.body)
+        parse(response.body).extract[List[JObject]].map(c => (c \ "sha").extract[String])
+      }
+      val all = shas("per_page=100")
+      assert(all.size == 7)
+      assert(shas("per_page=3&page=1") == all.slice(0, 3))
+      assert(shas("per_page=3&page=2") == all.slice(3, 6))
+      assert(shas("per_page=3&page=3") == all.slice(6, 7))
+      assert(shas("page=1") == all)
+    }
+  }
+
+  test("GET /repos/:owner/:repo/issues and /pulls keep the requested order") {
+    Using.resource(new TestingGitBucketServer(19999)) { server =>
+      val github = server.client("root", "root")
+      val repo = github.createRepository("list_order_test").autoInit(true).create()
+      val sha = repo.getBranch("main").getSHA1
+      server.createUser("user2", "user2", "user2@example.com", "root", "root")
+      server.putApi("/api/v3/repos/root/list_order_test/collaborators/user2", "root", "root")
+      // More than 4 of each: Scala's small immutable maps keep the insertion order, larger ones don't
+      val issues = (1 to 8).map { i =>
+        val builder = repo.createIssue(s"Issue $i")
+        if (i == 3) builder.assignee("root").assignee("user2")
+        builder.create().getNumber
+      }.toList
+      val pulls = (1 to 8).map { i =>
+        repo.createRef(s"refs/heads/branch$i", sha)
+        repo.createContent().branch(s"branch$i").content(s"$i").message(s"Change $i").path(s"file$i.txt").commit()
+        repo.createPullRequest(s"Pull request $i", s"branch$i", "main", "").getNumber
+      }.toList
+
+      def numbers(path: String): List[Int] = {
+        val response = server.getApi(s"/api/v3/repos/root/list_order_test/$path", "root", "root")
+        assert(response.status == 200, response.body)
+        parse(response.body).extract[List[JObject]].map(i => (i \ "number").extract[Int])
+      }
+      assert(numbers("issues") == issues.reverse)
+      assert(numbers("issues?direction=asc") == issues)
+      val assigned = server.getApi("/api/v3/repos/root/list_order_test/issues?assigned=user2", "root", "root")
+      val assignedIssues = parse(assigned.body).extract[List[JObject]]
+      assert(assignedIssues.map(i => (i \ "number").extract[Int]) == List(issues(2)))
+      val assignees = (assignedIssues.head \ "assignees").extract[List[JObject]].map(a => (a \ "login").extract[String])
+      assert(assignees.sorted == List("root", "user2"))
+      assert(numbers("pulls") == pulls.reverse)
+      assert(numbers("pulls?direction=asc") == pulls)
+    }
+  }
 }
