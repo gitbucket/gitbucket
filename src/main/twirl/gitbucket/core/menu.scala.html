@@ -86,10 +86,12 @@
                 </a>
               }
             }
-            <form id="fork-form" method="post" action="@context.path/@repository.owner/@repository.name/fork" style="display: none;">
-              @helpers.csrfField
-              <input type="hidden" name="account" value="@context.loginAccount.map(_.userName)"/>
-            </form>
+            @if(context.loginAccount.nonEmpty) {
+              <form id="fork-form" method="post" action="@context.path/@repository.owner/@repository.name/fork" style="display: none;">
+                @helpers.csrfField
+                <input type="hidden" name="account" value="@context.loginAccount.map(_.userName)"/>
+              </form>
+            }
           </div>
           @gitbucket.core.helper.html.repositoryicon(repository, true)
           <a href="@helpers.url(repository.owner)">@repository.owner</a> / <a href="@helpers.url(repository)" class="strong">@repository.name</a>
