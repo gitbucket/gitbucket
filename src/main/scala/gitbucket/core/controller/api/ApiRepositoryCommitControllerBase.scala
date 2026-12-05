@@ -60,7 +60,7 @@ trait ApiRepositoryCommitControllerBase extends ControllerBase {
           )
         }
         if (page > 1) {
-          revfilters += SkipRevFilter.create(page * per_page - 2)
+          revfilters += SkipRevFilter.create((page - 1) * per_page)
         }
         revfilters += MaxCountRevFilter.create(per_page);
         revWalk.setRevFilter(

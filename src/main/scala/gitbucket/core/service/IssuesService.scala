@@ -270,11 +270,11 @@ trait IssuesService {
       .sortBy { case t1 -> t2 -> i -> t3 -> t4 -> t5 => i asc }
       .map { case t1 -> t2 -> i -> t3 -> t4 -> t5 => (t1, t3, t5) }
       .list
-      .groupBy { case (issue, account, _) =>
-        (issue, account)
+      .splitWith { (c1, c2) =>
+        c1._1.issueId == c2._1.issueId && c1._1.repositoryName == c2._1.repositoryName && c1._1.userName == c2._1.userName
       }
-      .map { case (_, values) =>
-        (values.head._1, values.head._2, values.flatMap(_._3))
+      .map { values =>
+        (values.head._1, values.head._2, values.flatMap(_._3).toList)
       }
       .toList
   }
@@ -302,10 +302,10 @@ trait IssuesService {
       .sortBy { case t1 -> t2 -> i -> t3 -> t4 -> t5 -> t6 -> t7 -> t8 => i asc }
       .map { case t1 -> t2 -> i -> t3 -> t4 -> t5 -> t6 -> t7 -> t8 => (t1, t5, t2.commentCount, t3, t4, t6, t8) }
       .list
-      .groupBy { case (issue, openedUser, commentCount, pullRequest, repository, account, assignedUser) =>
-        (issue, openedUser, commentCount, pullRequest, repository, account)
+      .splitWith { (c1, c2) =>
+        c1._1.issueId == c2._1.issueId && c1._1.repositoryName == c2._1.repositoryName && c1._1.userName == c2._1.userName
       }
-      .map { case (_, values) =>
+      .map { values =>
         (
           values.head._1,
           values.head._2,
@@ -313,7 +313,7 @@ trait IssuesService {
           values.head._4,
           values.head._5,
           values.head._6,
-          values.flatMap(_._7)
+          values.flatMap(_._7).toList
         )
       }
       .toList
