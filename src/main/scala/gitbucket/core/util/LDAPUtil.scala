@@ -38,6 +38,13 @@ object LDAPUtil {
   }
 
   /**
+   * Whether an account can be created with this name from an LDAP login: not empty, no path separator, and no trailing
+   * dot ("." and ".." are path segments, and Windows drops a trailing dot from directory names).
+   */
+  def isUsableUserName(userName: String): Boolean =
+    userName.nonEmpty && !userName.endsWith(".") && !userName.exists(c => c == '/' || c == '\\')
+
+  /**
    * Try authentication by LDAP using given configuration.
    * Returns Right(LDAPUserInfo) if authentication is successful, otherwise  Left(errorMessage).
    */

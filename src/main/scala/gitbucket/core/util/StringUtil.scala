@@ -70,6 +70,41 @@ object StringUtil {
     new String(cipher.doFinal(Base64.getDecoder.decode(value)), "UTF-8")
   }
 
+  /** Key for [[signToken]], created at startup: tokens are valid until the server stops. */
+  private lazy val TokenKey = {
+    val key = new Array[Byte](32)
+    new SecureRandom().nextBytes(key)
+    new javax.crypto.spec.SecretKeySpec(key, "HmacSHA256")
+  }
+
+  private def tokenSignature(value: Array[Byte]): Array[Byte] = {
+    val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+    mac.init(TokenKey)
+    mac.doFinal(value)
+  }
+
+  /** Returns a token that contains the value with its HMAC-SHA256 signature. */
+  def signToken(value: String): String = {
+    val bytes = value.getBytes("UTF-8")
+    val encoder = Base64.getUrlEncoder.withoutPadding
+    encoder.encodeToString(bytes) + "." + encoder.encodeToString(tokenSignature(bytes))
+  }
+
+  /** Returns the value of a token from [[signToken]], or None if the token or its signature is not valid. */
+  def verifyToken(token: String): Option[String] =
+    token.split('.') match {
+      case Array(value, signature) =>
+        val decoder = Base64.getUrlDecoder
+        scala.util
+          .Try((decoder.decode(value), decoder.decode(signature)))
+          .toOption
+          .collect {
+            case (bytes, sig) if java.security.MessageDigest.isEqual(sig, tokenSignature(bytes)) =>
+              new String(bytes, "UTF-8")
+          }
+      case _ => None
+    }
+
   def urlEncode(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
   def urlDecode(value: String): String = URLDecoder.decode(value, "UTF-8")

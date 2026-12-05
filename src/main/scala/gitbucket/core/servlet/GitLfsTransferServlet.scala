@@ -1,6 +1,8 @@
 package gitbucket.core.servlet
 
 import java.io.{File, FileInputStream, FileOutputStream}
+import java.nio.file.{Files, StandardCopyOption}
+import java.security.{DigestOutputStream, MessageDigest}
 import java.text.MessageFormat
 import javax.servlet.http.{HttpServlet, HttpServletRequest, HttpServletResponse}
 
@@ -10,7 +12,7 @@ import org.json4s.Formats
 import org.json4s.jackson.Serialization._
 import org.apache.http.HttpStatus
 
-import scala.util.{Try, Using}
+import scala.util.Using
 
 /**
  * Provides GitLFS Transfer API
@@ -46,11 +48,32 @@ class GitLfsTransferServlet extends HttpServlet {
       (owner, repository, oid) <- getPathInfo(req, res) if checkToken(req, owner, repository, "upload", oid, res)
     } yield {
       val file = new File(FileUtil.getLfsFilePath(owner, repository, oid))
-      FileUtils.forceMkdir(file.getParentFile)
-      Using.resources(req.getInputStream, new FileOutputStream(file)) { (in, out) =>
-        IOUtils.copy(in, out)
+      if (!oid.matches("[0-9a-f]{64}")) {
+        sendError(res, HttpStatus.SC_UNPROCESSABLE_ENTITY, MessageFormat.format("Invalid object ID ''{0}''", oid))
+      } else {
+        // Write to a temporary file first; the object only replaces the file if its SHA-256 is the oid
+        FileUtils.forceMkdir(file.getParentFile)
+        val tmpFile = File.createTempFile(s"$oid.", ".tmp", file.getParentFile)
+        try {
+          val digest = MessageDigest.getInstance("SHA-256")
+          Using.resources(req.getInputStream, new DigestOutputStream(new FileOutputStream(tmpFile), digest)) {
+            (in, out) =>
+              IOUtils.copy(in, out)
+          }
+          if (digest.digest.map(b => "%02x".format(b)).mkString == oid) {
+            Files.move(tmpFile.toPath, file.toPath, StandardCopyOption.REPLACE_EXISTING)
+            res.setStatus(HttpStatus.SC_OK)
+          } else {
+            sendError(
+              res,
+              HttpStatus.SC_UNPROCESSABLE_ENTITY,
+              MessageFormat.format("The content of object ''{0}'' doesn''t match its ID", oid)
+            )
+          }
+        } finally {
+          Files.deleteIfExists(tmpFile.toPath)
+        }
       }
-      res.setStatus(HttpStatus.SC_OK)
     }
   }
 
@@ -64,7 +87,7 @@ class GitLfsTransferServlet extends HttpServlet {
     res: HttpServletResponse
   ): Boolean = {
     val valid = Option(req.getHeader("Authorization"))
-      .flatMap(token => Try(StringUtil.decodeBlowfish(token).split(" ")).toOption)
+      .flatMap(token => StringUtil.verifyToken(token).map(_.split(" ")))
       .exists {
         case Array(expireAt, target, targetOperation, targetOid) =>
           target == s"$owner/$repository" && targetOperation == operation && targetOid == oid &&

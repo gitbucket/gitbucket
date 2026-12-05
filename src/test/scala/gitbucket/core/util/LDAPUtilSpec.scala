@@ -9,4 +9,9 @@ class LDAPUtilSpec extends AnyFunSuite {
     assert(LDAPUtil.escapeFilterValue("root*") == "root\\2a")
     assert(LDAPUtil.escapeFilterValue("a(b)c\\d\u0000") == "a\\28b\\29c\\5cd\\00")
   }
+
+  test("isUsableUserName") {
+    Seq("alice", "j.doe", "John Smith", "a_b-c").foreach(name => assert(LDAPUtil.isUsableUserName(name), name))
+    Seq("", ".", "..", "alice.", "a/b", "a\\b").foreach(name => assert(!LDAPUtil.isUsableUserName(name), name))
+  }
 }

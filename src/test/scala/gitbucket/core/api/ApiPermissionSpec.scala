@@ -345,4 +345,51 @@ class ApiPermissionSpec extends AnyFunSuite with BeforeAndAfterAll {
     assert(status == 401, "git-lfs asks for credentials")
     assert(lfsBatch("lfs_public", "upload", oid, content.length, Some("root"))._2.isDefined, "owner upload token")
   }
+
+  test("LFS uploads are stored only if their content matches the object ID") {
+    server.updateSettings("base_url" -> s"http://localhost:${server.port}")
+    server.client("root", "root").createRepository("lfs_content").autoInit(true).create()
+    val content = "lfs content"
+    val oid = java.security.MessageDigest
+      .getInstance("SHA-256")
+      .digest(content.getBytes("UTF-8"))
+      .map("%02x".format(_))
+      .mkString
+    val (_, upload) = lfsBatch("lfs_content", "upload", oid, content.length, Some("root"))
+    val (_, download) = lfsBatch("lfs_content", "download", oid, content.length, Some("root"))
+
+    assert(lfsTransfer("lfs_content", oid, upload.get, Some("other content"))._1 == 422, "content of another object")
+    assert(lfsTransfer("lfs_content", oid, download.get, None)._1 == 404, "stored although it didn't match")
+    assert(lfsTransfer("lfs_content", oid, upload.get, Some(content))._1 == 200)
+    assert(lfsTransfer("lfs_content", oid, download.get, None)._2 == content)
+    // A second upload that doesn't match keeps the stored object
+    assert(lfsTransfer("lfs_content", oid, upload.get, Some("other content"))._1 == 422)
+    assert(lfsTransfer("lfs_content", oid, download.get, None)._2 == content)
+    // Not via gitbucket.core.util.Directory: its home is fixed on first use, and DirectorySpec expects the test home
+    val lfsFiles =
+      Using.resource(java.nio.file.Files.walk(java.nio.file.Paths.get(System.getProperty("gitbucket.home")))) { paths =>
+        paths.iterator.asScala
+          .filter(p => p.toString.contains("lfs_content") && p.getParent.getFileName.toString == "lfs")
+          .map(_.getFileName.toString)
+          .toList
+      }
+    assert(lfsFiles == List(oid), "temporary files left")
+
+    // An object ID that isn't a SHA-256
+    val badOid = "not-a-sha256"
+    val (_, badUpload) = lfsBatch("lfs_content", "upload", badOid, content.length, Some("root"))
+    assert(lfsTransfer("lfs_content", badOid, badUpload.get, Some(content))._1 == 422)
+  }
+
+  test("LFS tokens can't be changed") {
+    server.updateSettings("base_url" -> s"http://localhost:${server.port}")
+    server.client("root", "root").createRepository("lfs_token").autoInit(true).create()
+    val oid = "0" * 64
+    val (_, upload) = lfsBatch("lfs_token", "upload", oid, 1, Some("root"))
+    val Array(value, signature) = upload.get.split('.')
+    val decoded = new String(Base64.getUrlDecoder.decode(value), "UTF-8")
+    val otherOid = "1" * 64
+    val changed = Base64.getUrlEncoder.withoutPadding.encodeToString(decoded.replace(oid, otherOid).getBytes("UTF-8"))
+    assert(lfsTransfer("lfs_token", otherOid, s"$changed.$signature", Some("x"))._1 == 401)
+  }
 }

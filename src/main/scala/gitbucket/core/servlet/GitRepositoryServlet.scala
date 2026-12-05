@@ -127,7 +127,7 @@ class GitRepositoryServlet extends GitServlet with SystemSettingsService {
                             GitLfs.Action(
                               href = baseUrl + "/git-lfs/" + owner + "/" + repository + "/" + requestObject.oid,
                               header = Map(
-                                "Authorization" -> StringUtil.encodeBlowfish(
+                                "Authorization" -> StringUtil.signToken(
                                   s"$timeout $owner/$repository upload ${requestObject.oid}"
                                 )
                               ),
@@ -151,7 +151,7 @@ class GitRepositoryServlet extends GitServlet with SystemSettingsService {
                             GitLfs.Action(
                               href = baseUrl + "/git-lfs/" + owner + "/" + repository + "/" + requestObject.oid,
                               header = Map(
-                                "Authorization" -> StringUtil.encodeBlowfish(
+                                "Authorization" -> StringUtil.signToken(
                                   s"$timeout $owner/$repository download ${requestObject.oid}"
                                 )
                               ),
