@@ -77,50 +77,54 @@ trait IssuesControllerBase extends ControllerBase {
   )(IssueStateForm.apply)
 
   get("/:owner/:repository/issues")(referrersOnly { repository =>
-    val q = request.getParameter("q")
-    Option(q) match {
-      case Some(filter) if filter.contains("is:pr") =>
-        redirect(s"/${repository.owner}/${repository.name}/pulls?q=${StringUtil.urlEncode(q)}")
-      case Some(filter) =>
-        val condition = IssueSearchCondition(filter)
-        if (condition.isEmpty) {
-          // Redirect to keyword search
-          redirect(s"/${repository.owner}/${repository.name}/search?q=${StringUtil.urlEncode(q)}&type=issues")
-        } else {
-          searchIssues(repository, condition, IssueSearchCondition.page(request))
-        }
-      case None =>
-        searchIssues(repository, IssueSearchCondition(request), IssueSearchCondition.page(request))
-    }
+    if (isIssueReadable(repository)) {
+      val q = request.getParameter("q")
+      Option(q) match {
+        case Some(filter) if filter.contains("is:pr") =>
+          redirect(s"/${repository.owner}/${repository.name}/pulls?q=${StringUtil.urlEncode(q)}")
+        case Some(filter) =>
+          val condition = IssueSearchCondition(filter)
+          if (condition.isEmpty) {
+            // Redirect to keyword search
+            redirect(s"/${repository.owner}/${repository.name}/search?q=${StringUtil.urlEncode(q)}&type=issues")
+          } else {
+            searchIssues(repository, condition, IssueSearchCondition.page(request))
+          }
+        case None =>
+          searchIssues(repository, IssueSearchCondition(request), IssueSearchCondition.page(request))
+      }
+    } else Unauthorized()
   })
 
   get("/:owner/:repository/issues/:id")(referrersOnly { repository =>
-    val issueId = params("id")
-    getIssue(repository.owner, repository.name, issueId) map { issue =>
-      if (issue.isPullRequest) {
-        redirect(s"/${repository.owner}/${repository.name}/pull/$issueId")
-      } else {
-        html.issue(
-          issue,
-          getComments(repository.owner, repository.name, issueId.toInt),
-          getIssueLabels(repository.owner, repository.name, issueId.toInt),
-          getIssueAssignees(repository.owner, repository.name, issueId.toInt),
-          getAssignableUserNames(repository.owner, repository.name),
-          getMilestonesWithIssueCount(repository.owner, repository.name),
-          getPriorities(repository.owner, repository.name),
-          getLabels(repository.owner, repository.name),
-          getCustomFieldsWithValue(repository.owner, repository.name, issueId.toInt).filter(_._1.enableForIssues),
-          isIssueEditable(repository),
-          isIssueManageable(repository),
-          isIssueCommentManageable(repository),
-          repository
-        )
-      }
-    } getOrElse NotFound()
+    if (isIssueReadable(repository)) {
+      val issueId = params("id")
+      getIssue(repository.owner, repository.name, issueId) map { issue =>
+        if (issue.isPullRequest) {
+          redirect(s"/${repository.owner}/${repository.name}/pull/$issueId")
+        } else {
+          html.issue(
+            issue,
+            getComments(repository.owner, repository.name, issueId.toInt),
+            getIssueLabels(repository.owner, repository.name, issueId.toInt),
+            getIssueAssignees(repository.owner, repository.name, issueId.toInt),
+            getAssignableUserNames(repository.owner, repository.name),
+            getMilestonesWithIssueCount(repository.owner, repository.name),
+            getPriorities(repository.owner, repository.name),
+            getLabels(repository.owner, repository.name),
+            getCustomFieldsWithValue(repository.owner, repository.name, issueId.toInt).filter(_._1.enableForIssues),
+            isIssueEditable(repository),
+            isIssueManageable(repository),
+            isIssueCommentManageable(repository),
+            repository
+          )
+        }
+      } getOrElse NotFound()
+    } else Unauthorized()
   })
 
   get("/:owner/:repository/issues/new")(readableUsersOnly { repository =>
-    if (isIssueEditable(repository)) { // TODO Should this check is provided by authenticator?
+    if (isIssueReadable(repository)) { // TODO Should this check is provided by authenticator?
       html.create(
         getAssignableUserNames(repository.owner, repository.name),
         getMilestones(repository.owner, repository.name),
