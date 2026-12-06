@@ -41,6 +41,7 @@ abstract class ControllerBase
     with JacksonJsonSupport
     with I18nSupport
     with FlashMapSupport
+    with gitbucket.core.scalatra.FlashMapSessionSupport
     with Validations
     with SystemSettingsService {
 
@@ -107,7 +108,7 @@ abstract class ControllerBase
   private def LoginAccount: Option[Account] = {
     request
       .getAs[Account](Keys.Session.LoginAccount)
-      .orElse(session.getAs[Account](Keys.Session.LoginAccount).flatMap(currentAccount))
+      .orElse(sessionOption.flatMap(_.getAs[Account](Keys.Session.LoginAccount)).flatMap(currentAccount))
       .orElse {
         if (isDevFeatureEnabled(DevFeatures.KeepSession)) {
           getLoginAccountFromLocalFile()
@@ -381,7 +382,7 @@ case class Context(
     case agent if agent.contains("Win")   => "windows"
     case _                                => null
   }
-  val sidebarCollapse: Boolean = request.getSession.getAttribute("sidebar-collapse") != null
+  val sidebarCollapse: Boolean = Option(request.getSession(false)).exists(_.getAttribute("sidebar-collapse") != null)
 
   /**
    * The session's CSRF token for forms, see [[PreProcessControllerBase]]. Creates the session and the token if

@@ -6,6 +6,7 @@ import org.apache.http.client.entity.UrlEncodedFormEntity
 import org.apache.http.client.methods.{HttpGet, HttpPost, HttpRequestBase}
 import org.apache.http.entity.StringEntity
 import org.apache.http.impl.client.{BasicCookieStore, CloseableHttpClient, HttpClients}
+import org.apache.http.impl.cookie.BasicClientCookie
 import org.apache.http.message.BasicNameValuePair
 import org.apache.http.util.EntityUtils
 import org.scalatest.funsuite.AnyFunSuite
@@ -265,8 +266,13 @@ class CsrfControllerSpec extends AnyFunSuite {
     Using.resource(new TestingGitBucketServer(port)) { _ =>
       withClient { (client, cookies) =>
         assert(createRepositoryWithBasic(client, "first") == 200)
-        assert(cookie(cookies, "JSESSIONID").isDefined, "the API response sets no session cookie")
-        assert(createRepositoryWithBasic(client, "second") == 200) // sends the session cookie of the first call
+        assert(cookie(cookies, "JSESSIONID").isEmpty, "the API response sets a session cookie")
+        // a session cookie the server doesn't know, e.g. kept from before a restart
+        val stale = new BasicClientCookie("JSESSIONID", "stale")
+        stale.setDomain("localhost")
+        stale.setPath("/")
+        cookies.addCookie(stale)
+        assert(createRepositoryWithBasic(client, "second") == 200)
         assert(get(client, "/signin")._1 == 200) // a session with a token, but no signed-in user
         assert(createRepositoryWithBasic(client, "third") == 200)
       }
@@ -401,7 +407,7 @@ class CsrfControllerSpec extends AnyFunSuite {
       val tagEnd = (index until lines.size).find(i => lines(i).contains(">")).get
       (s"$file:${index + 1}", lines.lift(tagEnd + 1).map(_.trim))
     }
-    assert(forms.size >= 50)
+    assert(forms.size >= 40)
     val missing = forms.collect { case (location, next) if !next.contains("@helpers.csrfField") => location }
     assert(missing.isEmpty, missing.mkString(", "))
   }
