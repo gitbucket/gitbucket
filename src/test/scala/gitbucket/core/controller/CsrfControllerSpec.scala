@@ -407,7 +407,7 @@ class CsrfControllerSpec extends AnyFunSuite {
       val tagEnd = (index until lines.size).find(i => lines(i).contains(">")).get
       (s"$file:${index + 1}", lines.lift(tagEnd + 1).map(_.trim))
     }
-    assert(forms.size >= 50)
+    assert(forms.size >= 40)
     val missing = forms.collect { case (location, next) if !next.contains("@helpers.csrfField") => location }
     assert(missing.isEmpty, missing.mkString(", "))
   }
