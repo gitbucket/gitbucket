@@ -111,6 +111,7 @@ trait ApiIssueCommentControllerBase extends ControllerBase {
    * https://docs.github.com/en/rest/reference/issues#create-an-issue-comment
    */
   post("/api/v3/repos/:owner/:repository/issues/:id/comments")(readableUsersOnly { repository =>
+    if (context.loginAccount.isEmpty) halt(Unauthorized())
     (for {
       issueId <- params("id").toIntOpt
       issue <- getIssue(repository.owner, repository.name, issueId.toString)
