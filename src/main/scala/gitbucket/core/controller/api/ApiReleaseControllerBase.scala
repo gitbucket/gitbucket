@@ -121,22 +121,16 @@ trait ApiReleaseControllerBase extends ControllerBase {
     getRelease(repository.owner, repository.name, tag)
       .map { release =>
         val fileId = FileUtil.generateFileId
-        val buf = new Array[Byte](request.inputStream.available())
-        request.inputStream.read(buf)
-        FileUtils.writeByteArrayToFile(
-          new File(
-            getReleaseFilesDir(repository.owner, repository.name),
-            FileUtil.checkFilename(tag + "/" + fileId)
-          ),
-          buf
-        )
+        val file =
+          new File(getReleaseFilesDir(repository.owner, repository.name), FileUtil.checkFilename(tag + "/" + fileId))
+        FileUtils.copyInputStreamToFile(request.inputStream, file)
         createReleaseAsset(
           repository.owner,
           repository.name,
           tag,
           fileId,
           name,
-          request.contentLength.getOrElse(0),
+          file.length,
           context.loginAccount.get
         )
         getReleaseAsset(repository.owner, repository.name, tag, fileId)

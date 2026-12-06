@@ -8,7 +8,7 @@ import gitbucket.core.util.{FileUtil, HttpClientUtil}
 import org.apache.http.{HttpRequest, HttpRequestInterceptor}
 import org.apache.http.client.entity.UrlEncodedFormEntity
 import org.apache.http.client.methods.{HttpDelete, HttpGet, HttpPatch, HttpPost, HttpPut}
-import org.apache.http.entity.StringEntity
+import org.apache.http.entity.{ByteArrayEntity, ContentType, StringEntity}
 import org.apache.http.impl.client.{BasicCookieStore, CloseableHttpClient, HttpClients}
 import org.apache.http.message.BasicNameValuePair
 import org.apache.http.protocol.HttpContext
@@ -191,6 +191,28 @@ class TestingGitBucketServer(val port: Int = 19999) extends AutoCloseable {
       val response = httpClient.execute(post)
       val responseBody = Option(response.getEntity).map(EntityUtils.toString(_, "UTF-8")).getOrElse("")
       ApiResponse(response.getStatusLine.getStatusCode, responseBody)
+    }
+  }
+
+  /** Perform an authenticated POST request with a binary body and return the status code and response body. */
+  def postBytesApi(path: String, body: Array[Byte], login: String, password: String): ApiResponse = {
+    HttpClientUtil.withHttpClient(None) { httpClient =>
+      val post = new HttpPost(s"http://localhost:$port$path")
+      val credentials = Base64.getEncoder.encodeToString(s"$login:$password".getBytes("UTF-8"))
+      post.setHeader("Authorization", s"Basic $credentials")
+      post.setEntity(new ByteArrayEntity(body, ContentType.APPLICATION_OCTET_STREAM))
+      val response = httpClient.execute(post)
+      val responseBody = Option(response.getEntity).map(EntityUtils.toString(_, "UTF-8")).getOrElse("")
+      ApiResponse(response.getStatusLine.getStatusCode, responseBody)
+    }
+  }
+
+  /** Perform an anonymous GET request and return the status code and the response body as bytes. */
+  def getAnonymousBytes(path: String): (Int, Array[Byte]) = {
+    HttpClientUtil.withHttpClient(None) { httpClient =>
+      val response = httpClient.execute(new HttpGet(s"http://localhost:$port$path"))
+      val responseBody = Option(response.getEntity).map(EntityUtils.toByteArray).getOrElse(Array.emptyByteArray)
+      (response.getStatusLine.getStatusCode, responseBody)
     }
   }
 
