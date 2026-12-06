@@ -75,6 +75,7 @@ trait ApiPullRequestControllerBase extends ControllerBase {
    * requested #1843
    */
   post("/api/v3/repos/:owner/:repository/pulls")(readableUsersOnly { repository =>
+    if (context.loginAccount.isEmpty) halt(Unauthorized())
     extractFromJsonBody[Either[CreateAPullRequest, CreateAPullRequestAlt]].map { data =>
       data match {
         case Left(createPullReq) =>
