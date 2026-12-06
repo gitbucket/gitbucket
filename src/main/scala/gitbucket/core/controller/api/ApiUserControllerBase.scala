@@ -37,7 +37,9 @@ trait ApiUserControllerBase extends ControllerBase {
    * This API also returns group information (as GitHub).
    */
   get("/api/v3/user/:id") {
-    params("id").toLongOption.flatMap(getAccountById(_)).map { account =>
+    // Leave other /user/* paths (/user/repos, /user/orgs) to their own routes
+    val id = params("id").toLongOption.getOrElse(pass())
+    getAccountById(id).map { account =>
       JsonFormat(ApiUser(account))
     } getOrElse NotFound()
   }
