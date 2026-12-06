@@ -57,63 +57,97 @@ trait WikiControllerBase extends ControllerBase {
   )(WikiPageEditForm.apply)
 
   get("/:owner/:repository/wiki")(referrersOnly { repository =>
-    val branch = getWikiBranch(repository.owner, repository.name)
+    if (isReadable(repository)) {
+      val branch = getWikiBranch(repository.owner, repository.name)
 
-    getWikiPage(repository.owner, repository.name, "Home", branch).map { page =>
-      html.page(
-        "Home",
-        page,
-        getWikiPageList(repository.owner, repository.name, branch),
-        repository,
-        isEditable(repository),
-        getWikiPage(repository.owner, repository.name, "_Sidebar", branch),
-        getWikiPage(repository.owner, repository.name, "_Footer", branch),
-        branch
-      )
-    } getOrElse redirect(s"/${repository.owner}/${repository.name}/wiki/Home/_edit")
+      getWikiPage(repository.owner, repository.name, "Home", branch).map { page =>
+        html.page(
+          "Home",
+          page,
+          getWikiPageList(repository.owner, repository.name, branch),
+          repository,
+          isEditable(repository),
+          getWikiPage(repository.owner, repository.name, "_Sidebar", branch),
+          getWikiPage(repository.owner, repository.name, "_Footer", branch),
+          branch
+        )
+      } getOrElse redirect(s"/${repository.owner}/${repository.name}/wiki/Home/_edit")
+    } else Unauthorized()
   })
 
   get("/:owner/:repository/wiki/:page")(referrersOnly { repository =>
-    val pageName = requestPageName
-    val branch = getWikiBranch(repository.owner, repository.name)
+    if (isReadable(repository)) {
+      val pageName = requestPageName
+      val branch = getWikiBranch(repository.owner, repository.name)
 
-    getWikiPage(repository.owner, repository.name, pageName, branch).map { page =>
-      html.page(
-        pageName,
-        page,
-        getWikiPageList(repository.owner, repository.name, branch),
-        repository,
-        isEditable(repository),
-        getWikiPage(repository.owner, repository.name, "_Sidebar", branch),
-        getWikiPage(repository.owner, repository.name, "_Footer", branch),
-        branch
-      )
-    } getOrElse redirect(s"/${repository.owner}/${repository.name}/wiki/${StringUtil.urlEncode(pageName)}/_edit")
+      getWikiPage(repository.owner, repository.name, pageName, branch).map { page =>
+        html.page(
+          pageName,
+          page,
+          getWikiPageList(repository.owner, repository.name, branch),
+          repository,
+          isEditable(repository),
+          getWikiPage(repository.owner, repository.name, "_Sidebar", branch),
+          getWikiPage(repository.owner, repository.name, "_Footer", branch),
+          branch
+        )
+      } getOrElse redirect(s"/${repository.owner}/${repository.name}/wiki/${StringUtil.urlEncode(pageName)}/_edit")
+    } else Unauthorized()
   })
 
   get("/:owner/:repository/wiki/:page/_history")(referrersOnly { repository =>
-    val pageName = requestPageName
-    val branch = getWikiBranch(repository.owner, repository.name)
+    if (isReadable(repository)) {
+      val pageName = requestPageName
+      val branch = getWikiBranch(repository.owner, repository.name)
 
-    Using.resource(Git.open(getWikiRepositoryDir(repository.owner, repository.name))) { git =>
-      JGitUtil.getCommitLog(git, branch, path = pageName + ".md") match {
-        case Right((logs, hasNext)) => html.history(Some(pageName), logs, repository, isEditable(repository))
-        case Left(_)                => NotFound()
+      Using.resource(Git.open(getWikiRepositoryDir(repository.owner, repository.name))) { git =>
+        JGitUtil.getCommitLog(git, branch, path = pageName + ".md") match {
+          case Right((logs, hasNext)) => html.history(Some(pageName), logs, repository, isEditable(repository))
+          case Left(_)                => NotFound()
+        }
       }
-    }
+    } else Unauthorized()
   })
 
   get("/:owner/:repository/wiki/:page/_compare/:commitId")(referrersOnly { repository =>
-    val pageName = requestPageName
-    val Array(from, to) = params("commitId").split("\\.\\.\\.")
+    if (isReadable(repository)) {
+      val pageName = requestPageName
+      val Array(from, to) = params("commitId").split("\\.\\.\\.")
 
-    Using.resource(Git.open(getWikiRepositoryDir(repository.owner, repository.name))) { git =>
-      html.compare(
-        Some(pageName),
-        from,
-        to,
-        JGitUtil
-          .getDiffs(
+      Using.resource(Git.open(getWikiRepositoryDir(repository.owner, repository.name))) { git =>
+        html.compare(
+          Some(pageName),
+          from,
+          to,
+          JGitUtil
+            .getDiffs(
+              git = git,
+              from = Some(from),
+              to = to,
+              fetchContent = true,
+              makePatch = false,
+              maxFiles = context.settings.repositoryViewer.maxDiffFiles,
+              maxLines = context.settings.repositoryViewer.maxDiffLines
+            )
+            .filter(_.newPath == pageName + ".md"),
+          repository,
+          isEditable(repository),
+          flash.get("info")
+        )
+      }
+    } else Unauthorized()
+  })
+
+  get("/:owner/:repository/wiki/_compare/:commitId")(referrersOnly { repository =>
+    if (isReadable(repository)) {
+      val Array(from, to) = params("commitId").split("\\.\\.\\.")
+
+      Using.resource(Git.open(getWikiRepositoryDir(repository.owner, repository.name))) { git =>
+        html.compare(
+          None,
+          from,
+          to,
+          JGitUtil.getDiffs(
             git = git,
             from = Some(from),
             to = to,
@@ -121,37 +155,13 @@ trait WikiControllerBase extends ControllerBase {
             makePatch = false,
             maxFiles = context.settings.repositoryViewer.maxDiffFiles,
             maxLines = context.settings.repositoryViewer.maxDiffLines
-          )
-          .filter(_.newPath == pageName + ".md"),
-        repository,
-        isEditable(repository),
-        flash.get("info")
-      )
-    }
-  })
-
-  get("/:owner/:repository/wiki/_compare/:commitId")(referrersOnly { repository =>
-    val Array(from, to) = params("commitId").split("\\.\\.\\.")
-
-    Using.resource(Git.open(getWikiRepositoryDir(repository.owner, repository.name))) { git =>
-      html.compare(
-        None,
-        from,
-        to,
-        JGitUtil.getDiffs(
-          git = git,
-          from = Some(from),
-          to = to,
-          fetchContent = true,
-          makePatch = false,
-          maxFiles = context.settings.repositoryViewer.maxDiffFiles,
-          maxLines = context.settings.repositoryViewer.maxDiffLines
-        ),
-        repository,
-        isEditable(repository),
-        flash.get("info")
-      )
-    }
+          ),
+          repository,
+          isEditable(repository),
+          flash.get("info")
+        )
+      }
+    } else Unauthorized()
   })
 
   post("/:owner/:repository/wiki/:page/_revert/:commitId")(readableUsersOnly { repository =>
@@ -296,30 +306,36 @@ trait WikiControllerBase extends ControllerBase {
   })
 
   get("/:owner/:repository/wiki/_pages")(referrersOnly { repository =>
-    val branch = getWikiBranch(repository.owner, repository.name)
-    html.pages(getWikiPageList(repository.owner, repository.name, branch), repository, isEditable(repository))
+    if (isReadable(repository)) {
+      val branch = getWikiBranch(repository.owner, repository.name)
+      html.pages(getWikiPageList(repository.owner, repository.name, branch), repository, isEditable(repository))
+    } else Unauthorized()
   })
 
   get("/:owner/:repository/wiki/_history")(referrersOnly { repository =>
-    Using.resource(Git.open(getWikiRepositoryDir(repository.owner, repository.name))) { git =>
-      val branch = getWikiBranch(repository.owner, repository.name)
-      JGitUtil.getCommitLog(git, branch) match {
-        case Right((logs, hasNext)) => html.history(None, logs, repository, isEditable(repository))
-        case Left(_)                => NotFound()
+    if (isReadable(repository)) {
+      Using.resource(Git.open(getWikiRepositoryDir(repository.owner, repository.name))) { git =>
+        val branch = getWikiBranch(repository.owner, repository.name)
+        JGitUtil.getCommitLog(git, branch) match {
+          case Right((logs, hasNext)) => html.history(None, logs, repository, isEditable(repository))
+          case Left(_)                => NotFound()
+        }
       }
-    }
+    } else Unauthorized()
   })
 
   get("/:owner/:repository/wiki/_blob/*")(referrersOnly { repository =>
-    val path = multiParams("splat").head
-    Using.resource(Git.open(getWikiRepositoryDir(repository.owner, repository.name))) { git =>
-      val branch = getWikiBranch(repository.owner, repository.name)
-      val revCommit = JGitUtil.getRevCommitFromId(git, git.getRepository.resolve(branch))
+    if (isReadable(repository)) {
+      val path = multiParams("splat").head
+      Using.resource(Git.open(getWikiRepositoryDir(repository.owner, repository.name))) { git =>
+        val branch = getWikiBranch(repository.owner, repository.name)
+        val revCommit = JGitUtil.getRevCommitFromId(git, git.getRepository.resolve(branch))
 
-      getPathObjectId(git, path, revCommit).map { objectId =>
-        responseRawFile(git, objectId, path, repository)
-      } getOrElse NotFound()
-    }
+        getPathObjectId(git, path, revCommit).map { objectId =>
+          responseRawFile(git, objectId, path, repository)
+        } getOrElse NotFound()
+      }
+    } else Unauthorized()
   })
 
   /**
@@ -387,12 +403,11 @@ trait WikiControllerBase extends ControllerBase {
   }
 
   private def isEditable(repository: RepositoryInfo)(implicit context: Context): Boolean = {
-    repository.repository.options.wikiOption match {
-      case "ALL"     => !repository.repository.isPrivate && context.loginAccount.isDefined
-      case "PUBLIC"  => hasGuestRole(repository.owner, repository.name, context.loginAccount)
-      case "PRIVATE" => hasDeveloperRole(repository.owner, repository.name, context.loginAccount)
-      case "DISABLE" => false
-    }
+    isWikiEditable(repository, context.loginAccount)
+  }
+
+  private def isReadable(repository: RepositoryInfo)(implicit context: Context): Boolean = {
+    isWikiReadable(repository, context.loginAccount)
   }
 
 }
