@@ -22,7 +22,8 @@
     <div class="panel panel-default">
       <div class="panel-heading strong">Import</div>
       <div class="panel-body">
-        <form class="form form-horizontal" action="@context.path/upload/import" method="POST" enctype="multipart/form-data" id="import-form">
+        @* The token is in the URL: the multipart body is read only after the CSRF check *@
+        <form class="form form-horizontal" action="@context.path/upload/import?@{gitbucket.core.scalatra.CsrfTokenSupport.DefaultKey}=@helpers.urlEncode(context.csrfToken)" method="POST" enctype="multipart/form-data" id="import-form">
           @helpers.csrfField
           <input type="file" name="file" id="file" aria-label="Upload file">
           <input type="submit" class="btn btn-success pull-right" value="Import" id="import">

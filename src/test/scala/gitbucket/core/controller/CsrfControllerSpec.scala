@@ -306,13 +306,15 @@ class CsrfControllerSpec extends AnyFunSuite {
     }
   }
 
-  test("uploads need the token, in the header or as a multipart field") {
+  test("uploads need the token, in the header or in the URL") {
     Using.resource(new TestingGitBucketServer(port)) { _ =>
       withClient { (client, cookies) =>
         val token = signin(client, cookies)
         assert(postMultipart(client, "/upload/image")._1 == 403)
         assert(postMultipart(client, "/upload/image", headers = Seq("X-CSRF-TOKEN" -> token))._1 == 200)
-        assert(postMultipart(client, "/upload/image", csrfField = Some(token))._1 == 200)
+        assert(postMultipart(client, s"/upload/image?$Field=$token")._1 == 200)
+        // The upload servlet reads the body only after the check, so a token in a multipart field isn't seen
+        assert(postMultipart(client, "/upload/image", csrfField = Some(token))._1 == 403)
       }
     }
   }
@@ -336,13 +338,14 @@ class CsrfControllerSpec extends AnyFunSuite {
     }
   }
 
-  test("the data import form sends the token as multipart field") {
+  test("the data import form sends the token in its URL") {
     Using.resource(new TestingGitBucketServer(port)) { _ =>
       withClient { (client, cookies) =>
-        val token = signin(client, cookies)
+        signin(client, cookies)
         assert(postMultipart(client, "/upload/import", fileName = "empty.sql", content = "")._1 == 403)
-        val (status, _) =
-          postMultipart(client, "/upload/import", csrfField = Some(token), fileName = "empty.sql", content = "")
+        val (_, page) = execute(client, new HttpGet(url("/admin/data")))
+        val action = """action="([^"]*/upload/import[^"]*)"""".r.findFirstMatchIn(page).map(_.group(1)).get
+        val (status, _) = postMultipart(client, action.replace("&amp;", "&"), fileName = "empty.sql", content = "")
         assert(status == 302)
       }
     }

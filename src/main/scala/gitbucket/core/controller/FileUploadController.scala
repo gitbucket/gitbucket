@@ -11,10 +11,11 @@ import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.dircache.DirCache
 import org.eclipse.jgit.lib.{Constants, FileMode}
 import org.scalatra.*
-import org.scalatra.servlet.{FileItem, FileUploadSupport}
+import org.scalatra.servlet.FileItem
 import org.apache.commons.io.{FileUtils, IOUtils}
 
-import scala.util.Using
+import javax.servlet.MultipartConfigElement
+import scala.util.{Failure, Success, Try, Using}
 import gitbucket.core.service.SystemSettingsService
 import slick.jdbc.JdbcBackend.Session
 
@@ -25,7 +26,6 @@ import slick.jdbc.JdbcBackend.Session
  */
 class FileUploadController
     extends ScalatraServlet
-    with FileUploadSupport
     with RepositoryService
     with AccountService
     with ReleaseService
@@ -213,20 +213,31 @@ class FileUploadController
     }
   }
 
-  // The container doesn't apply a MultipartConfig set at request time, so the size is checked here
+  // The body is parsed here, after the route's checks: the servlet has no multipart config, so no filter parses it
+  // before. Jetty reads the config from the request attribute; Tomcat uses its maxPostSize (META-INF/context.xml).
   private def execute(
     f: (FileItem, String) => Unit,
     mimeTypeChecker: String => Boolean,
     maxFileSize: Long = loadSystemSettings().upload.maxFileSize
-  ) =
-    fileParams.get("file") match {
-      case Some(file) if file.size > maxFileSize    => RequestEntityTooLarge()
-      case Some(file) if mimeTypeChecker(file.name) =>
-        val fileId = FileUtil.generateFileId
-        f(file, fileId)
-        contentType = "text/plain"
-        Ok(fileId)
-      case _ => BadRequest()
+  ) = {
+    val limit = if (maxFileSize == Long.MaxValue) -1L else maxFileSize // no limit for the data import
+    val maxRequestSize = if (limit < 0) -1L else limit + 64 * 1024 // plus boundaries and part headers
+    if (maxRequestSize >= 0 && request.getContentLengthLong > maxRequestSize) {
+      RequestEntityTooLarge()
+    } else {
+      val config = new MultipartConfigElement("", limit, maxRequestSize, 1024 * 1024)
+      request.setAttribute("org.eclipse.jetty.multipartConfig", config)
+      Try(Option(request.getPart("file")).map(FileItem(_))) match {
+        case Failure(_: IllegalStateException)                 => RequestEntityTooLarge() // a size limit
+        case Success(Some(file)) if file.size > maxFileSize    => RequestEntityTooLarge()
+        case Success(Some(file)) if mimeTypeChecker(file.name) =>
+          val fileId = FileUtil.generateFileId
+          f(file, fileId)
+          contentType = "text/plain"
+          Ok(fileId)
+        case _ => BadRequest()
+      }
     }
+  }
 
 }
