@@ -317,6 +317,51 @@ class WebHookServiceSpec extends AnyFunSuite with ServiceSpecBase {
       server.stop(0)
     }
   }
+
+  test("callWebHook returns a redirect as the response and doesn't follow it") {
+    import com.sun.net.httpserver.HttpServer
+    import gitbucket.core.api.JsonFormat
+    import java.net.InetSocketAddress
+    import java.util.concurrent.atomic.AtomicInteger
+    import scala.concurrent.Await
+    import scala.concurrent.duration.*
+
+    val targetCalls = new AtomicInteger()
+    val server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext(
+      "/hook",
+      exchange => {
+        exchange.getRequestBody.readAllBytes()
+        exchange.getResponseHeaders.add("Location", "/target")
+        exchange.sendResponseHeaders(303, -1)
+        exchange.close()
+      }
+    )
+    server.createContext(
+      "/target",
+      exchange => {
+        targetCalls.incrementAndGet()
+        exchange.sendResponseHeaders(200, -1)
+        exchange.close()
+      }
+    )
+    server.start()
+    try {
+      implicit val context: JsonFormat.Context = JsonFormat.Context("http://gitbucket.example.com", None)
+      val url = s"http://127.0.0.1:${server.getAddress.getPort}/hook"
+      val webHook = RepositoryWebHook("user1", "repo1", 0, url, WebHookContentType.JSON, None)
+      val (_, _, reqFuture, resFuture) = service
+        .callWebHook(WebHook.Push, List(webHook), WebHookServiceSpec.TestPayload("test"), createSystemSettings())
+        .head
+      val res = Await.result(resFuture, 20.seconds)
+      assert(res.getStatusLine.getStatusCode == 303)
+      assert(res.getFirstHeader("Location").getValue == "/target")
+      assert(Await.result(reqFuture, 1.second).getRequestLine.getUri.endsWith("/hook"))
+      assert(targetCalls.get == 0)
+    } finally {
+      server.stop(0)
+    }
+  }
 }
 
 object WebHookServiceSpec {
