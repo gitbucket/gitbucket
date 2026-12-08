@@ -1205,6 +1205,40 @@ class ApiIntegrationTest extends AnyFunSuite {
     }
   }
 
+  test("GET /repos/:owner/:repo/releases/:tag/assets/:fileId returns the file for Accept: application/octet-stream") {
+    Using.resource(new TestingGitBucketServer(19999)) { server =>
+      val github = server.client("root", "root")
+      val repo = github.createRepository("release_asset_download_test").private_(true).autoInit(true).create()
+      repo.createRef("refs/tags/v1", repo.getBranch("main").getSHA1)
+      server.postApi(
+        "/api/v3/repos/root/release_asset_download_test/releases",
+        """{"tag_name":"v1","name":"v1"}""",
+        "root",
+        "root"
+      )
+      val content = Array.tabulate[Byte](100000)(i => (i * 31 % 251).toByte)
+      val uploaded = server.postBytesApi(
+        "/api/v3/repos/root/release_asset_download_test/releases/v1/assets?name=a.bin",
+        content,
+        "root",
+        "root"
+      )
+      assert(uploaded.status == 200, uploaded.body)
+      val fileId = (parse(uploaded.body) \ "file_id").extract[String]
+      val path = s"/api/v3/repos/root/release_asset_download_test/releases/v1/assets/$fileId"
+
+      val (status, downloaded) = server.getApiBytes(path, "application/octet-stream", "root", "root")
+      assert(status == 200)
+      assert(java.util.Arrays.equals(downloaded, content), "downloaded content differs")
+
+      val (jsonStatus, json) = server.getApiBytes(path, "application/json", "root", "root")
+      assert(jsonStatus == 200)
+      assert((parse(new String(json, "UTF-8")) \ "file_id").extract[String] == fileId)
+
+      assert(server.getAnonymousBytes(path)._1 == 401)
+    }
+  }
+
   test("GET /repos/:owner/:repo/commits returns consecutive pages") {
     Using.resource(new TestingGitBucketServer(19999)) { server =>
       val github = server.client("root", "root")

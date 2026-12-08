@@ -154,7 +154,15 @@ trait ApiReleaseControllerBase extends ControllerBase {
     val fileId = params("fileId")
     getReleaseAsset(repository.owner, repository.name, tag, fileId)
       .map { asset =>
-        JsonFormat(ApiReleaseAsset(asset, RepositoryName(repository)))
+        if (Option(request.getHeader("Accept")).exists(_.contains("application/octet-stream"))) {
+          response.setHeader("Content-Disposition", s"attachment; filename=${asset.label}")
+          RawData(
+            FileUtil.getSafeMimeType(asset.label),
+            new File(getReleaseFilesDir(repository.owner, repository.name), FileUtil.checkFilename(tag + "/" + fileId))
+          )
+        } else {
+          JsonFormat(ApiReleaseAsset(asset, RepositoryName(repository)))
+        }
       }
       .getOrElse(NotFound())
   })
