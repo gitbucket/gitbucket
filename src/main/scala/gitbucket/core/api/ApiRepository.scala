@@ -18,6 +18,7 @@ case class ApiRepository(
   default_branch: String,
   owner: ApiUser,
   has_issues: Boolean,
+  has_wiki: Boolean,
   created_at: Date,
   updated_at: Date,
   pushed_at: Date
@@ -48,6 +49,7 @@ object ApiRepository {
       default_branch = repository.defaultBranch,
       owner = owner,
       has_issues = if (repository.options.issuesOption == "DISABLE") false else true,
+      has_wiki = repository.options.wikiOption != "DISABLE",
       created_at = repository.registeredDate,
       updated_at = repository.updatedDate,
       pushed_at = repository.lastActivityDate,
@@ -76,6 +78,7 @@ object ApiRepository {
       default_branch = "main",
       owner = owner,
       has_issues = true,
+      has_wiki = true,
       created_at = new Date(0),
       updated_at = new Date(0),
       pushed_at = new Date(0),
