@@ -33,7 +33,7 @@ object ApiSpecModels {
   val account: Account = Account(
     accountId = 1L,
     userName = "octocat",
-    fullName = "octocat",
+    fullName = "The Octocat",
     mailAddress = "octocat@example.com",
     password = "1234",
     isAdmin = false,
@@ -57,8 +57,8 @@ object ApiSpecModels {
     description = Some("This your first repo!"),
     defaultBranch = "main",
     registeredDate = date1,
-    updatedDate = date1,
-    lastActivityDate = date1,
+    updatedDate = date("2011-04-15T10:00:00Z"),
+    lastActivityDate = date("2011-04-16T12:30:00Z"),
     originUserName = Some("octopus plus cat"),
     originRepositoryName = Some("Hello World"),
     parentUserName = Some("github"),
@@ -476,28 +476,39 @@ object ApiSpecModels {
 
   val assetFileName: String = "010203040a0b0c0d"
 
-  val apiReleaseAsset: ApiReleaseAsset = ApiReleaseAsset(
-    name = "release.zip",
-    size = 100
-  )(
+  val releaseAsset: ReleaseAsset = ReleaseAsset(
+    userName = repo1Name.owner,
+    repositoryName = repo1Name.name,
     tag = "tag1",
     fileName = assetFileName,
-    repositoryName = repo1Name
+    label = "release.zip",
+    size = 100,
+    uploader = account.userName,
+    registeredDate = date("2011-04-17T09:00:00Z"),
+    updatedDate = date("2011-04-17T09:30:00Z")
   )
 
-  val apiRelease: ApiRelease = ApiRelease(
+  val releaseTag: ReleaseTag = ReleaseTag(
+    userName = repo1Name.owner,
+    repositoryName = repo1Name.name,
     name = "release1",
-    tag_name = "tag1",
-    body = Some("content"),
-    author = apiUser,
-    assets = Seq(apiReleaseAsset)
+    tag = "tag1",
+    author = account.userName,
+    content = Some("content"),
+    registeredDate = date("2011-04-17T08:00:00Z"),
+    updatedDate = date("2011-04-18T08:00:00Z")
   )
+
+  val apiReleaseAsset: ApiReleaseAsset = ApiReleaseAsset(releaseAsset, repo1Name)
+
+  val apiRelease: ApiRelease = ApiRelease(releaseTag, Seq(releaseAsset), account, repo1Name)
 
   // JSON String for APIs
 
   val jsonUser: String = """{
        |"id":1,
        |"login":"octocat",
+       |"name":"The Octocat",
        |"email":"octocat@example.com",
        |"type":"User",
        |"site_admin":false,
@@ -519,6 +530,10 @@ object ApiSpecModels {
        |"default_branch":"main",
        |"owner":$jsonUser,
        |"has_issues":true,
+       |"has_wiki":true,
+       |"created_at":"2011-04-14T16:00:49Z",
+       |"updated_at":"2011-04-15T10:00:00Z",
+       |"pushed_at":"2011-04-16T12:30:00Z",
        |"forks_count":1,
        |"watchers_count":0,
        |"url":"http://gitbucket.exmple.com/api/v3/repos/octocat/Hello-World",
@@ -845,6 +860,9 @@ object ApiSpecModels {
     s"""{
       |"name":"release.zip",
       |"size":100,
+      |"content_type":"application/zip",
+      |"created_at":"2011-04-17T09:00:00Z",
+      |"updated_at":"2011-04-17T09:30:00Z",
       |"label":"release.zip",
       |"file_id":"${assetFileName}",
       |"browser_download_url":"http://gitbucket.exmple.com/octocat/Hello-World/releases/tag1/assets/${assetFileName}"
@@ -856,6 +874,8 @@ object ApiSpecModels {
        |"tag_name":"tag1",
        |"body":"content",
        |"author":${jsonUser},
-       |"assets":[${jsonReleaseAsset}]
+       |"assets":[${jsonReleaseAsset}],
+       |"created_at":"2011-04-17T08:00:00Z",
+       |"updated_at":"2011-04-18T08:00:00Z"
        |}""".stripMargin
 }

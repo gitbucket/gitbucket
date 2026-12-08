@@ -78,8 +78,8 @@ trait ApiRepositoryContentsControllerBase extends ControllerBase {
             val largeFile = params.get("large_file").exists(s => s.equals("true"))
             val content = getContentFromId(git, f.id, largeFile)
             request.getHeader("Accept") match {
-              case "application/vnd.github.v3.raw" => {
-                contentType = "application/vnd.github.v3.raw"
+              case accept @ ("application/vnd.github.v3.raw" | "application/vnd.github.raw") => {
+                contentType = accept
                 content
               }
               case "application/vnd.github.v3.html" if isRenderable(f.name) => {

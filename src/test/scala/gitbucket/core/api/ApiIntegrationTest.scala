@@ -1205,6 +1205,78 @@ class ApiIntegrationTest extends AnyFunSuite {
     }
   }
 
+  test("GET /repos/:owner/:repo/releases/:tag/assets/:fileId returns the file for Accept: application/octet-stream") {
+    Using.resource(new TestingGitBucketServer(19999)) { server =>
+      val github = server.client("root", "root")
+      val repo = github.createRepository("release_asset_download_test").private_(true).autoInit(true).create()
+      repo.createRef("refs/tags/v1", repo.getBranch("main").getSHA1)
+      server.postApi(
+        "/api/v3/repos/root/release_asset_download_test/releases",
+        """{"tag_name":"v1","name":"v1"}""",
+        "root",
+        "root"
+      )
+      val content = Array.tabulate[Byte](100000)(i => (i * 31 % 251).toByte)
+      val uploaded = server.postBytesApi(
+        "/api/v3/repos/root/release_asset_download_test/releases/v1/assets?name=a.bin",
+        content,
+        "root",
+        "root"
+      )
+      assert(uploaded.status == 200, uploaded.body)
+      val fileId = (parse(uploaded.body) \ "file_id").extract[String]
+      val path = s"/api/v3/repos/root/release_asset_download_test/releases/v1/assets/$fileId"
+
+      val (status, downloaded) = server.getApiBytes(path, "application/octet-stream", "root", "root")
+      assert(status == 200)
+      assert(java.util.Arrays.equals(downloaded, content), "downloaded content differs")
+
+      val (jsonStatus, json) = server.getApiBytes(path, "application/json", "root", "root")
+      assert(jsonStatus == 200)
+      assert((parse(new String(json, "UTF-8")) \ "file_id").extract[String] == fileId)
+
+      assert(server.getAnonymousBytes(path)._1 == 401)
+    }
+  }
+
+  test("GET /users/:user and /repos/:owner/:repo return the user's name and the repository's dates") {
+    Using.resource(new TestingGitBucketServer(19999)) { server =>
+      val github = server.client("root", "root")
+      assert(github.getUser("root").getName == "root")
+
+      val repo = github.createRepository("repo_dates_test").autoInit(true).create()
+      val created = github.getRepository("root/repo_dates_test")
+      assert(created.getCreatedAt != null)
+      assert(created.getUpdatedAt != null)
+      assert(created.getPushedAt != null)
+
+      Thread.sleep(1100) // the dates have a precision of one second
+      repo.createContent().branch("main").content("1").message("Commit 1").path("file1.txt").commit()
+      val pushed = github.getRepository("root/repo_dates_test")
+      assert(pushed.getCreatedAt == created.getCreatedAt)
+      assert(pushed.getUpdatedAt == created.getUpdatedAt)
+      assert(pushed.getPushedAt.after(created.getPushedAt))
+    }
+  }
+
+  test("GET /repos/:owner/:repo/contents/:path returns the raw file for both raw media types") {
+    Using.resource(new TestingGitBucketServer(19999)) { server =>
+      val github = server.client("root", "root")
+      val repo = github.createRepository("raw_contents_test").autoInit(true).create()
+      repo.createContent().branch("main").content("raw content").message("Add a file").path("a.txt").commit()
+      val path = "/api/v3/repos/root/raw_contents_test/contents/a.txt"
+
+      Seq("application/vnd.github.raw", "application/vnd.github.v3.raw").foreach { accept =>
+        val (status, body) = server.getApiBytes(path, accept, "root", "root")
+        assert(status == 200, accept)
+        assert(new String(body, "UTF-8") == "raw content", accept)
+      }
+      val (status, json) = server.getApiBytes(path, "application/json", "root", "root")
+      assert(status == 200)
+      assert((parse(new String(json, "UTF-8")) \ "name").extract[String] == "a.txt")
+    }
+  }
+
   test("GET /repos/:owner/:repo/commits returns consecutive pages") {
     Using.resource(new TestingGitBucketServer(19999)) { server =>
       val github = server.client("root", "root")
