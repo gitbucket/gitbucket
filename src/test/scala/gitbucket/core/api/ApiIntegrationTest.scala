@@ -1239,6 +1239,26 @@ class ApiIntegrationTest extends AnyFunSuite {
     }
   }
 
+  test("GET /users/:user and /repos/:owner/:repo return the user's name and the repository's dates") {
+    Using.resource(new TestingGitBucketServer(19999)) { server =>
+      val github = server.client("root", "root")
+      assert(github.getUser("root").getName == "root")
+
+      val repo = github.createRepository("repo_dates_test").autoInit(true).create()
+      val created = github.getRepository("root/repo_dates_test")
+      assert(created.getCreatedAt != null)
+      assert(created.getUpdatedAt != null)
+      assert(created.getPushedAt != null)
+
+      Thread.sleep(1100) // the dates have a precision of one second
+      repo.createContent().branch("main").content("1").message("Commit 1").path("file1.txt").commit()
+      val pushed = github.getRepository("root/repo_dates_test")
+      assert(pushed.getCreatedAt == created.getCreatedAt)
+      assert(pushed.getUpdatedAt == created.getUpdatedAt)
+      assert(pushed.getPushedAt.after(created.getPushedAt))
+    }
+  }
+
   test("GET /repos/:owner/:repo/commits returns consecutive pages") {
     Using.resource(new TestingGitBucketServer(19999)) { server =>
       val github = server.client("root", "root")
