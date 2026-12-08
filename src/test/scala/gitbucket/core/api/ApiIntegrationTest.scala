@@ -1259,6 +1259,24 @@ class ApiIntegrationTest extends AnyFunSuite {
     }
   }
 
+  test("GET /repos/:owner/:repo/contents/:path returns the raw file for both raw media types") {
+    Using.resource(new TestingGitBucketServer(19999)) { server =>
+      val github = server.client("root", "root")
+      val repo = github.createRepository("raw_contents_test").autoInit(true).create()
+      repo.createContent().branch("main").content("raw content").message("Add a file").path("a.txt").commit()
+      val path = "/api/v3/repos/root/raw_contents_test/contents/a.txt"
+
+      Seq("application/vnd.github.raw", "application/vnd.github.v3.raw").foreach { accept =>
+        val (status, body) = server.getApiBytes(path, accept, "root", "root")
+        assert(status == 200, accept)
+        assert(new String(body, "UTF-8") == "raw content", accept)
+      }
+      val (status, json) = server.getApiBytes(path, "application/json", "root", "root")
+      assert(status == 200)
+      assert((parse(new String(json, "UTF-8")) \ "name").extract[String] == "a.txt")
+    }
+  }
+
   test("GET /repos/:owner/:repo/commits returns consecutive pages") {
     Using.resource(new TestingGitBucketServer(19999)) { server =>
       val github = server.client("root", "root")
