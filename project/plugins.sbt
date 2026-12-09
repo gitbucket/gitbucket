@@ -6,6 +6,6 @@ addSbtPlugin("com.eed3si9n"            % "sbt-assembly"       % "2.5.0")
 addSbtPlugin("com.earldouglas"         % "xsbt-web-plugin"    % "4.2.5")
 addSbtPlugin("com.github.sbt"          % "sbt-pgp"            % "2.4.0")
 addSbtPlugin("com.github.sbt"          % "sbt-license-report" % "1.10.0")
-addSbtPlugin("org.scoverage"           % "sbt-scoverage"      % "2.4.4")
+addSbtPlugin("org.scoverage"           % "sbt-scoverage"      % "2.4.5")
 
 addDependencyTreePlugin
