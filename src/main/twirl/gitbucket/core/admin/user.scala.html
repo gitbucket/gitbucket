@@ -26,6 +26,17 @@
                   they will sign in as this account.
                 </div>
               }
+              @defining(gitbucket.core.service.AccountRenamePolicy.pluginsToWarnAbout(context.settings)){ plugins =>
+                @if(plugins.nonEmpty){
+                  <div class="alert alert-warning" style="margin-top: 8px;">
+                    <strong>Warning: some installed plugins don't support renaming accounts.</strong>
+                    They may keep data under the old user name, which renaming doesn't update, or make the rename fail:
+                    @gitbucket.core.service.AccountRenamePolicy.describe(plugins).
+                    If you have checked that renaming is safe with these plugins, you can allow it, without this warning,
+                    in the <a href="@context.path/admin/system">system settings</a>.
+                  </div>
+                }
+              }
             </fieldset>
           </div>
         </div>

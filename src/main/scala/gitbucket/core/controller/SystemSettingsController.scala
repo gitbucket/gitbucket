@@ -4,7 +4,7 @@ import java.io.FileInputStream
 import gitbucket.core.admin.html
 import gitbucket.core.plugin.PluginRegistry
 import gitbucket.core.service.SystemSettingsService.*
-import gitbucket.core.service.{AccountService, RepositoryService}
+import gitbucket.core.service.{AccountRenamePolicy, AccountService, RepositoryService}
 import gitbucket.core.ssh.SshServer
 import gitbucket.core.util.Implicits.*
 import gitbucket.core.util.StringUtil.*
@@ -52,6 +52,9 @@ trait SystemSettingsControllerBase extends AccountManagementControllerBase {
       "notification" -> trim(label("Notification", boolean())),
       "limitVisibleRepositories" -> trim(label("limitVisibleRepositories", boolean())),
       "compareNoCheckByDefault" -> trim(label("Default compare mode", boolean())),
+      "allowAccountRenameWithoutPluginSupport" -> trim(
+        label("Account rename with plugins that don't support it", boolean())
+      ),
     )(BasicBehavior.apply),
     "ssh" -> mapping(
       "enabled" -> trim(label("SSH access", boolean())),
@@ -486,6 +489,9 @@ trait SystemSettingsControllerBase extends AccountManagementControllerBase {
     getAccountByUserName(userName, includeRemoved = true).map { _ =>
       if (userName != form.newUserName) {
         renameAccount(userName, form.newUserName)
+        context.loginAccount.foreach { admin =>
+          AccountRenamePolicy.logAdminRename(context.settings, userName, form.newUserName, admin.userName)
+        }
         // Keep the current session in sync if the signed in admin renamed themself
         context.loginAccount.withFilter(_.userName == userName).foreach { account =>
           session.setAttribute(Keys.Session.LoginAccount, account.copy(userName = form.newUserName))

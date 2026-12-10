@@ -11,7 +11,7 @@ import StringUtil._
 import com.nimbusds.jose.{JWSAlgorithm, JWSHeader}
 import com.nimbusds.jose.crypto.{MACSigner, MACVerifier}
 import com.nimbusds.jwt.{JWTClaimsSet, SignedJWT}
-import gitbucket.core.plugin.PluginRegistry
+import gitbucket.core.plugin.{AccountHookV2, PluginRegistry}
 import gitbucket.core.service.SystemSettingsService.SystemSettings
 import org.apache.commons.io.FileUtils
 
@@ -256,7 +256,8 @@ trait AccountService {
    * carries ON UPDATE CASCADE (see the 4.49.0 migration), so a single UPDATE on ACCOUNT is
    * enough for the database to propagate the new name everywhere - including transitively
    * through REPOSITORY into every repository-scoped table. Only the on-disk directories (which
-   * the database knows nothing about) need to be moved by hand.
+   * the database knows nothing about) need to be moved by hand, and the data of installed plugins
+   * that isn't covered by a foreign key, which their [[AccountHookV2]] hooks take care of.
    *
    * Every repository/wiki/files directory GitBucket ever creates for a user lives directly
    * under RepositoryHome/{userName}, and every uploaded file lives under
@@ -266,7 +267,16 @@ trait AccountService {
   def renameAccount(oldUserName: String, newUserName: String)(implicit s: Session): Unit = {
     if (oldUserName != newUserName) {
       LockUtil.lockUser(oldUserName) {
+        val accountId = Accounts.filter(_.userName === oldUserName.bind).map(_.accountId).firstOption
         Accounts.filter(_.userName === oldUserName.bind).map(_.userName).update(newUserName)
+
+        // In the same transaction, so that a plugin that fails rolls the rename back; before the directories are moved
+        accountId.foreach { id =>
+          PluginRegistry().getAccountHooks.foreach {
+            case hook: AccountHookV2 => hook.renamed(id, oldUserName, newUserName)
+            case _                   => ()
+          }
+        }
 
         val repositoryDir = new File(RepositoryHome, oldUserName)
         if (repositoryDir.isDirectory) {
