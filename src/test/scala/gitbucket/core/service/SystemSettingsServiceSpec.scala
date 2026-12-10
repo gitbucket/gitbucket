@@ -81,6 +81,19 @@ class SystemSettingsServiceSpec extends AnyWordSpecLike with Matchers {
       val settings = loadSystemSettings(props)
       settings.basicBehavior.compareNoCheckByDefault shouldBe true
     }
+    "default allow_account_rename_without_plugin_support to false if not specified" in new SystemSettingsService {
+      val props = new Properties()
+
+      val settings = loadSystemSettings(props)
+      settings.basicBehavior.allowAccountRenameWithoutPluginSupport shouldBe false
+    }
+    "read allow_account_rename_without_plugin_support configuration when true" in new SystemSettingsService {
+      val props = new Properties()
+      props.setProperty("allow_account_rename_without_plugin_support", "true")
+
+      val settings = loadSystemSettings(props)
+      settings.basicBehavior.allowAccountRenameWithoutPluginSupport shouldBe true
+    }
     "default webhook.block_private_address to true if not specified" in new SystemSettingsService {
       val props = new Properties()
 

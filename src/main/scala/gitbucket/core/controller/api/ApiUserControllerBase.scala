@@ -1,7 +1,7 @@
 package gitbucket.core.controller.api
 import gitbucket.core.api.{ApiError, ApiUser, CreateAUser, JsonFormat, RenameAUser, UpdateAUser}
 import gitbucket.core.controller.AccountManagementControllerBase
-import gitbucket.core.service.{AccountService, RepositoryService}
+import gitbucket.core.service.{AccountRenamePolicy, AccountService, RepositoryService}
 import gitbucket.core.util.{AdminAuthenticator, Keys, UsersAuthenticator}
 import gitbucket.core.util.Implicits._
 import gitbucket.core.util.StringUtil._
@@ -119,6 +119,9 @@ trait ApiUserControllerBase extends AccountManagementControllerBase {
               case None          =>
                 if (oldUserName != newUserName) {
                   renameAccount(oldUserName, newUserName)
+                  context.loginAccount.foreach { admin =>
+                    AccountRenamePolicy.logAdminRename(context.settings, oldUserName, newUserName, admin.userName)
+                  }
                   // Keep the current session in sync if the signed in admin renamed themself
                   context.loginAccount.withFilter(_.userName == oldUserName).foreach { a =>
                     session.setAttribute(Keys.Session.LoginAccount, a.copy(userName = newUserName))

@@ -168,7 +168,8 @@ class AvatarImageProviderSpec extends AnyFunSpec {
         gravatar = useGravatar,
         notification = false,
         limitVisibleRepositories = false,
-        compareNoCheckByDefault = false
+        compareNoCheckByDefault = false,
+        allowAccountRenameWithoutPluginSupport = false
       ),
       ssh = Ssh(
         enabled = false,

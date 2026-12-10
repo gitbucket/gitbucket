@@ -363,7 +363,7 @@ trait AccountControllerBase extends AccountManagementControllerBase {
   )
 
   post("/:userName/_rename", renameForm)(oneselfOnlyWithForm { form =>
-    if (context.settings.ldapAuthentication) {
+    if (AccountRenamePolicy.selfServiceBlockedReason(context.settings).isDefined) {
       Forbidden()
     } else {
       val userName = params("userName")
