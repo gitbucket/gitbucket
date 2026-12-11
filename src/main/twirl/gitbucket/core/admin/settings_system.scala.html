@@ -277,6 +277,30 @@
   </label>
 </fieldset>
 <!--====================================================================-->
+<!-- Account rename with plugins that don't support it -->
+<!--====================================================================-->
+<hr>
+<label class="strong">Account rename with plugins that don't support it</label>
+<fieldset>
+  <label class="radio">
+    <input type="radio" name="basicBehavior.allowAccountRenameWithoutPluginSupport" value="false"@if(!context.settings.basicBehavior.allowAccountRenameWithoutPluginSupport){ checked}>
+    <span class="strong">Administrators only, with a warning</span> <span class="normal">- If an installed plugin doesn't support renaming accounts, users can't rename their own account, and administrators are warned when they rename one.</span>
+  </label>
+  <label class="radio">
+    <input type="radio" name="basicBehavior.allowAccountRenameWithoutPluginSupport" value="true"@if(context.settings.basicBehavior.allowAccountRenameWithoutPluginSupport){ checked}>
+    <span class="strong">Allow</span> <span class="normal">- Choose this only if you have checked that renaming accounts is safe with the installed plugins that don't support it. Users can rename their own account, and administrators aren't warned.</span>
+  </label>
+  @defining(gitbucket.core.plugin.PluginRegistry().getPluginsWithoutAccountRenameSupport){ plugins =>
+    <p class="muted">
+      @if(plugins.isEmpty){
+        All installed plugins support renaming accounts.
+      } else {
+        Installed plugins that don't support renaming accounts: @plugins.map(p => s"${p.pluginName} (${p.pluginId} ${p.pluginVersion})").mkString(", ")
+      }
+    </p>
+  }
+</fieldset>
+<!--====================================================================-->
 <!-- Show mail address -->
 <!--====================================================================-->
 <hr>

@@ -39,6 +39,7 @@ class PluginRegistry {
   renderers.put("markdown", MarkdownRenderer)
   private val repositoryRoutings = new ConcurrentLinkedQueue[GitRepositoryRouting]
   private val accountHooks = new ConcurrentLinkedQueue[AccountHook]
+  private val accountRenamePluginIds = ConcurrentHashMap.newKeySet[String]()
   private val receiveHooks = new ConcurrentLinkedQueue[ReceiveHook]
   receiveHooks.add(new ProtectedBranchReceiveHook())
   private val repositoryHooks = new ConcurrentLinkedQueue[RepositoryHook]
@@ -63,6 +64,23 @@ class PluginRegistry {
   def addPlugin(pluginInfo: PluginInfo): Unit = plugins.add(pluginInfo)
 
   def getPlugins(): List[PluginInfo] = plugins.asScala.toList
+
+  /**
+   * Initializes a plugin, and records whether it supports renaming accounts: see [[AccountHookV2]].
+   */
+  private[plugin] def initializePlugin(plugin: Plugin, context: ServletContext, settings: SystemSettings): Unit = {
+    val existingAccountHooks = accountHooks.size
+    plugin.initialize(this, context, settings)
+    if (PluginRegistry.supportsAccountRename(getAccountHooks.drop(existingAccountHooks))) {
+      accountRenamePluginIds.add(plugin.pluginId)
+    }
+  }
+
+  /**
+   * Installed plugins that don't support renaming accounts: see [[AccountHookV2]].
+   */
+  def getPluginsWithoutAccountRenameSupport: List[PluginInfo] =
+    getPlugins().filterNot(plugin => accountRenamePluginIds.contains(plugin.pluginId))
 
   def addImage(id: String, bytes: Array[Byte]): Unit = {
     val encoded = Base64.getEncoder.encodeToString(bytes)
@@ -202,6 +220,13 @@ object PluginRegistry {
   def apply(): PluginRegistry = instance
 
   /**
+   * Whether a plugin that registered these account hooks supports renaming accounts: it registered at least one, and
+   * all of them implement [[AccountHookV2]].
+   */
+  private[plugin] def supportsAccountRename(accountHooks: Seq[AccountHook]): Boolean =
+    accountHooks.nonEmpty && accountHooks.forall(_.isInstanceOf[AccountHookV2])
+
+  /**
    * Reload all plugins.
    */
   def reload(context: ServletContext, settings: SystemSettings, conn: java.sql.Connection): Unit = synchronized {
@@ -320,7 +345,7 @@ object PluginRegistry {
             }
 
             // Initialize
-            plugin.initialize(instance, context, settings)
+            instance.initializePlugin(plugin, context, settings)
             instance.addPlugin(
               PluginInfo(
                 pluginId = plugin.pluginId,

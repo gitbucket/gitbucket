@@ -4,11 +4,11 @@ import java.io.FileInputStream
 import gitbucket.core.admin.html
 import gitbucket.core.plugin.PluginRegistry
 import gitbucket.core.service.SystemSettingsService.*
-import gitbucket.core.service.{AccountService, RepositoryService}
+import gitbucket.core.service.{AccountRenamePolicy, AccountService, RepositoryService}
 import gitbucket.core.ssh.SshServer
 import gitbucket.core.util.Implicits.*
 import gitbucket.core.util.StringUtil.*
-import gitbucket.core.util.{AdminAuthenticator, Mailer, OutboundRequests}
+import gitbucket.core.util.{AdminAuthenticator, Keys, Mailer, OutboundRequests}
 import org.apache.commons.io.IOUtils
 import org.apache.commons.mail.EmailException
 import org.json4s.jackson.Serialization
@@ -52,6 +52,9 @@ trait SystemSettingsControllerBase extends AccountManagementControllerBase {
       "notification" -> trim(label("Notification", boolean())),
       "limitVisibleRepositories" -> trim(label("limitVisibleRepositories", boolean())),
       "compareNoCheckByDefault" -> trim(label("Default compare mode", boolean())),
+      "allowAccountRenameWithoutPluginSupport" -> trim(
+        label("Account rename with plugins that don't support it", boolean())
+      ),
     )(BasicBehavior.apply),
     "ssh" -> mapping(
       "enabled" -> trim(label("SSH access", boolean())),
@@ -186,6 +189,8 @@ trait SystemSettingsControllerBase extends AccountManagementControllerBase {
     isRemoved: Boolean
   )
 
+  private case class AdminRenameUserForm(newUserName: String)
+
   private case class NewGroupForm(
     groupName: String,
     description: Option[String],
@@ -233,6 +238,12 @@ trait SystemSettingsControllerBase extends AccountManagementControllerBase {
     "clearImage" -> trim(label("Clear image", boolean())),
     "removed" -> trim(label("Disable", boolean(disableByNotYourself("userName"))))
   )(EditUserForm.apply)
+
+  private val adminRenameUserForm = mapping(
+    "newUserName" -> trim(
+      label("New user name", text(required, maxlength(100), identifier, reservedNames, renameUserName))
+    )
+  )(AdminRenameUserForm.apply)
 
   private val newGroupForm = mapping(
     "groupName" -> trim(label("Group name", text(required, maxlength(100), identifier, uniqueUserName, reservedNames))),
@@ -470,6 +481,23 @@ trait SystemSettingsControllerBase extends AccountManagementControllerBase {
 
         redirect("/admin/users")
       }
+    } getOrElse NotFound()
+  })
+
+  post("/admin/users/:userName/_rename", adminRenameUserForm)(adminOnlyWithForm { form =>
+    val userName = params("userName")
+    getAccountByUserName(userName, includeRemoved = true).map { _ =>
+      if (userName != form.newUserName) {
+        renameAccount(userName, form.newUserName)
+        context.loginAccount.foreach { admin =>
+          AccountRenamePolicy.logAdminRename(context.settings, userName, form.newUserName, admin.userName)
+        }
+        // Keep the current session in sync if the signed in admin renamed themself
+        context.loginAccount.withFilter(_.userName == userName).foreach { account =>
+          session.setAttribute(Keys.Session.LoginAccount, account.copy(userName = form.newUserName))
+        }
+      }
+      redirect(s"/admin/users/${form.newUserName}/_edituser")
     } getOrElse NotFound()
   })
 
