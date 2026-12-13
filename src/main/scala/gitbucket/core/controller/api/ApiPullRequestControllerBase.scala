@@ -224,14 +224,9 @@ trait ApiPullRequestControllerBase extends ControllerBase {
   get("/api/v3/repos/:owner/:repository/pulls/:id/merge")(referrersOnly { repository =>
     (for {
       issueId <- params("id").toIntOpt
-      (issue, pullReq) <- getPullRequest(repository.owner, repository.name, issueId)
-    } yield {
-      if (checkConflict(repository.owner, repository.name, pullReq.branch, issueId).isDefined) {
-        NoContent
-      } else {
-        NotFound()
-      }
-    }).getOrElse(NotFound())
+      _ <- getPullRequest(repository.owner, repository.name, issueId)
+      _ <- getMergedComment(repository.owner, repository.name, issueId)
+    } yield NoContent()).getOrElse(NotFound())
   })
 
   /*
@@ -283,11 +278,11 @@ trait ApiPullRequestControllerBase extends ControllerBase {
               pullReq.isDraft,
               context.settings
             ) match {
-              case Right(objectId) =>
+              case Right(result) =>
                 Ok(
                   JsonFormat(
                     SuccessToMergePrResponse(
-                      sha = objectId.toString,
+                      sha = result.newCommitId.name,
                       merged = true,
                       message = "Pull Request successfully merged"
                     )

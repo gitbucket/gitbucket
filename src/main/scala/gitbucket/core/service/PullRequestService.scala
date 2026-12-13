@@ -340,9 +340,17 @@ trait PullRequestService {
             )
           }
         }
-        // Update title and content
+        // Update title and content; a field that isn't sent stays as it is
+        if (title.isDefined || body.isDefined) {
+          updateIssue(
+            repository.owner,
+            repository.name,
+            issueId,
+            title.getOrElse(issue.title),
+            body.orElse(issue.content)
+          )
+        }
         title.foreach { _title =>
-          updateIssue(repository.owner, repository.name, issueId, _title, body)
           if (issue.title != _title) {
             createComment(
               repository.owner,

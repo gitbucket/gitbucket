@@ -1262,4 +1262,83 @@ class ApiIntegrationTest extends AnyFunSuite {
       assert(numbers("pulls?direction=asc") == pulls)
     }
   }
+
+  test("GET /user/repos and /user/orgs list the authenticated user's repositories and organizations") {
+    Using.resource(new TestingGitBucketServer(19999)) { server =>
+      server.client("root", "root").createRepository("user_repos_test").autoInit(true).create()
+      server.createOrganization("user-orgs-test", "root", "root")
+
+      val repos = server.getApi("/api/v3/user/repos", "root", "root")
+      assert(repos.status == 200, repos.body)
+      assert(
+        parse(repos.body).extract[List[JObject]].map(r => (r \ "name").extract[String]).contains("user_repos_test")
+      )
+
+      val orgs = server.getApi("/api/v3/user/orgs", "root", "root")
+      assert(orgs.status == 200, orgs.body)
+      assert(parse(orgs.body).extract[List[JObject]].map(o => (o \ "login").extract[String]) == List("user-orgs-test"))
+    }
+  }
+
+  test("GET /pulls/:n/merge answers 204 for a merged pull request, else 404; PUT merge returns the merge commit SHA") {
+    Using.resource(new TestingGitBucketServer(19999)) { server =>
+      val repo = server.client("root", "root").createRepository("pulls_merged_test").autoInit(true).create()
+      val baseSha = repo.getBranch("main").getSHA1
+
+      def createPull(branch: String): Int = {
+        repo.createRef(s"refs/heads/$branch", baseSha)
+        repo.createContent().content(branch).path("file.txt").message("Add file").branch(branch).commit()
+        val response = server.postApi(
+          "/api/v3/repos/root/pulls_merged_test/pulls",
+          s"""{"title":"$branch","head":"$branch","base":"main"}""",
+          "root",
+          "root"
+        )
+        assert(response.status == 200, response.body)
+        (parse(response.body) \ "number").extract[Int]
+      }
+      def isMerged(number: Int) = {
+        val response = server.getApi(s"/api/v3/repos/root/pulls_merged_test/pulls/$number/merge", "root", "root")
+        if (response.status == 204) assert(response.body.isEmpty, response.body)
+        response.status
+      }
+
+      val merged = createPull("merged")
+      val conflicting = createPull("conflicting")
+      assert(isMerged(merged) == 404)
+      assert(isMerged(conflicting) == 404)
+
+      val result = server.putApi(s"/api/v3/repos/root/pulls_merged_test/pulls/$merged/merge", "{}", "root", "root")
+      assert(result.status == 200, result.body)
+      assert((parse(result.body) \ "sha").extract[String] == repo.getBranch("main").getSHA1)
+
+      assert(isMerged(merged) == 204)
+      // Both pull requests add file.txt with different content, so this one conflicts now
+      assert(isMerged(conflicting) == 404)
+    }
+  }
+
+  test("PATCH /pulls/:n changes only the fields that are sent") {
+    Using.resource(new TestingGitBucketServer(19999)) { server =>
+      val repo = server.client("root", "root").createRepository("pulls_patch_test").autoInit(true).create()
+      repo.createRef("refs/heads/feature", repo.getBranch("main").getSHA1)
+      repo.createContent().content("feature").path("feature.txt").message("Add file").branch("feature").commit()
+      val created = server.postApi(
+        "/api/v3/repos/root/pulls_patch_test/pulls",
+        """{"title":"Title","head":"feature","base":"main","body":"Body"}""",
+        "root",
+        "root"
+      )
+      assert(created.status == 200, created.body)
+
+      def patch(body: String): (String, String) = {
+        val response = server.patchApi("/api/v3/repos/root/pulls_patch_test/pulls/1", body, "root", "root")
+        assert(response.status == 200, response.body)
+        val pull = parse(response.body)
+        ((pull \ "title").extract[String], (pull \ "body").extract[String])
+      }
+      assert(patch("""{"body":"New body"}""") == ("Title", "New body"))
+      assert(patch("""{"title":"New title"}""") == ("New title", "New body"))
+    }
+  }
 }
