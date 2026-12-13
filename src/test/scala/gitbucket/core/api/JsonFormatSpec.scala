@@ -1,6 +1,7 @@
 package gitbucket.core.api
 
-import org.json4s.{Formats, JValue, jvalue2extractable}
+import gitbucket.core.service.SystemSettingsService.SshAddress
+import org.json4s.{Extraction, Formats, JString, JValue, jvalue2extractable, jvalue2monadic}
 import org.json4s.jackson.JsonMethods
 import org.scalatest.Assertion
 import org.scalatest.funsuite.AnyFunSuite
@@ -22,6 +23,22 @@ class JsonFormatSpec extends AnyFunSuite {
   }
   test("apiRepository") {
     assert(JsonFormat(apiRepository) == expected(jsonRepository))
+  }
+  test("apiRepository's ssh_url is the web UI's clone URL: scp-style on port 22, ssh:// with the port otherwise") {
+    for (
+      (port, url) <- Seq(
+        22 -> "git@gitbucket.example.com:octocat/Hello-World.git",
+        29418 -> "ssh://git@gitbucket.example.com:29418/octocat/Hello-World.git"
+      )
+    ) {
+      val address = SshAddress("gitbucket.example.com", port, "git")
+      val context = JsonFormat.Context("https://gitbucket.example.com", Some(address.getUrl))
+      val sshUrl = normalizeJson(JsonFormat(apiRepository)(context)) \ "ssh_url"
+      assert(sshUrl == JString(url))
+      assert(url == address.getUrl(repo1Name.owner, repo1Name.name))
+      val formats = JsonFormat.jsonFormats + JsonFormat.sshPathSerializer(context)
+      assert(Extraction.extract[SshPath](JString(url))(formats, implicitly) == SshPath("/octocat/Hello-World.git"))
+    }
   }
   test("apiCommit") {
     assert(JsonFormat(apiCommit) == expected(jsonCommit(sha1)))
