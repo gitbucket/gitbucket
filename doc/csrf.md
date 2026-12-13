@@ -53,7 +53,8 @@ fetch(url, {
 });
 ```
 
-Send the token in a header for multipart requests.
+Send the token in a header for multipart requests; a plain multipart form puts it into the query string of its
+`action` (parameter `org.scalatra.CsrfTokenSupport.key`), as the data import form does.
 
 ## Pages without the core layout
 

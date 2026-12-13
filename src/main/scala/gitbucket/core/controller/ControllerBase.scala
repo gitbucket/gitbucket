@@ -267,6 +267,11 @@ abstract class ControllerBase
 
   // jenkins send message as 'application/x-www-form-urlencoded' but scalatra already parsed as multi-part-request.
   def extractFromJsonBody[A](implicit request: HttpServletRequest, mf: Manifest[A]): Option[A] = {
+    // The body is read into memory: up to the upload limit, with room for base64-encoded file content
+    if (request.getHeader("Transfer-Encoding") != null) halt(LengthRequired())
+    if (request.getContentLengthLong > loadSystemSettings().upload.maxFileSize * 4 / 3 + 64 * 1024) {
+      halt(RequestEntityTooLarge())
+    }
     (request.contentType.map(_.split(";").head.toLowerCase) match {
       case Some("application/x-www-form-urlencoded") => multiParams.keys.headOption.map(parse(_))
       case Some("application/json")                  => Some(parsedBody)

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Read by Tomcat only: SameSite=Lax for the session cookie (Jetty uses the marker in WEB-INF/web.xml) -->
-<Context>
+<!-- Read by Tomcat only: SameSite=Lax for the session cookie (Jetty uses the marker in WEB-INF/web.xml);
+     multipart parsing for the upload servlet, which has no multipart config (see FileUploadController.execute) -->
+<Context allowCasualMultipartParsing="true">
   <CookieProcessor sameSiteCookies="lax"/>
 </Context>

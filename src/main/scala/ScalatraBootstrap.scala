@@ -22,6 +22,10 @@ class ScalatraBootstrap extends LifeCycle with SystemSettingsService {
     context
       .getFilterRegistration("requestPathFilter")
       .addMappingForUrlPatterns(EnumSet.of(DispatcherType.REQUEST), true, "/*")
+    context.addFilter("requestBodyLimitFilter", new RequestBodyLimitFilter)
+    context
+      .getFilterRegistration("requestBodyLimitFilter")
+      .addMappingForUrlPatterns(EnumSet.of(DispatcherType.REQUEST), true, "/*")
     context.addFilter("transactionFilter", new TransactionFilter)
     context
       .getFilterRegistration("transactionFilter")
