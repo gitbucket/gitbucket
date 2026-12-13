@@ -570,6 +570,24 @@ trait RepositoryService {
     }
   }
 
+  def isWikiReadable(repository: RepositoryInfo, loginAccount: Option[Account])(implicit s: Session): Boolean = {
+    repository.repository.options.wikiOption match {
+      case "ALL"     => true
+      case "PUBLIC"  => true
+      case "PRIVATE" => hasDeveloperRole(repository.owner, repository.name, loginAccount)
+      case "DISABLE" => false
+    }
+  }
+
+  def isWikiEditable(repository: RepositoryInfo, loginAccount: Option[Account])(implicit s: Session): Boolean = {
+    repository.repository.options.wikiOption match {
+      case "ALL"     => loginAccount.isDefined
+      case "PUBLIC"  => hasGuestRole(repository.owner, repository.name, loginAccount)
+      case "PRIVATE" => hasDeveloperRole(repository.owner, repository.name, loginAccount)
+      case "DISABLE" => false
+    }
+  }
+
   def isWritable(repository: Repository, loginAccount: Option[Account])(implicit s: Session): Boolean = {
     loginAccount match {
       case Some(x) if x.isAdmin                                                             => true

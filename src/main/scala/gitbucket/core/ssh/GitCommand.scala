@@ -107,16 +107,31 @@ abstract class DefaultGitCommand(val owner: String, val repoName: String) extend
     authType match {
       case AuthType.UserAuthType(username) => {
         getAccountByUserName(username) match {
-          case Some(account) => hasGuestRole(owner, repoName, Some(account))
+          case Some(account) => hasGuestRole(owner, repoName.replaceFirst("\\.wiki\\Z", ""), Some(account))
           case None          => false
         }
       }
       case AuthType.DeployKeyType(key) => {
-        getDeployKeys(owner, repoName).filter(sshKey => SshUtil.str2PublicKey(sshKey.publicKey).contains(key)) match {
+        getDeployKeys(owner, repoName.replaceFirst("\\.wiki\\Z", ""))
+          .filter(sshKey => SshUtil.str2PublicKey(sshKey.publicKey).contains(key)) match {
           case List(_) => true
           case _       => false
         }
       }
+    }
+  }
+
+  protected def isWikiReadableUser(
+    authType: AuthType,
+    repositoryInfo: RepositoryService.RepositoryInfo
+  )(implicit session: Session): Boolean = {
+    authType match {
+      case AuthType.UserAuthType(username) =>
+        getAccountByUserName(username).exists(account => isWikiReadable(repositoryInfo, Some(account)))
+      case AuthType.DeployKeyType(key) =>
+        repositoryInfo.repository.options.wikiOption != "DISABLE" &&
+        getDeployKeys(owner, repoName.replaceFirst("\\.wiki\\Z", ""))
+          .exists(sshKey => SshUtil.str2PublicKey(sshKey.publicKey).contains(key))
     }
   }
 
@@ -126,16 +141,31 @@ abstract class DefaultGitCommand(val owner: String, val repoName: String) extend
     authType match {
       case AuthType.UserAuthType(username) => {
         getAccountByUserName(username) match {
-          case Some(account) => hasDeveloperRole(owner, repoName, Some(account))
+          case Some(account) => hasDeveloperRole(owner, repoName.replaceFirst("\\.wiki\\Z", ""), Some(account))
           case None          => false
         }
       }
       case AuthType.DeployKeyType(key) => {
-        getDeployKeys(owner, repoName).filter(sshKey => SshUtil.str2PublicKey(sshKey.publicKey).contains(key)) match {
+        getDeployKeys(owner, repoName.replaceFirst("\\.wiki\\Z", ""))
+          .filter(sshKey => SshUtil.str2PublicKey(sshKey.publicKey).contains(key)) match {
           case List(x) if x.allowWrite => true
           case _                       => false
         }
       }
+    }
+  }
+
+  protected def isWikiWritableUser(
+    authType: AuthType,
+    repositoryInfo: RepositoryService.RepositoryInfo
+  )(implicit session: Session): Boolean = {
+    authType match {
+      case AuthType.UserAuthType(username) =>
+        getAccountByUserName(username).exists(account => isWikiEditable(repositoryInfo, Some(account)))
+      case AuthType.DeployKeyType(key) =>
+        repositoryInfo.repository.options.wikiOption != "DISABLE" &&
+        getDeployKeys(owner, repoName.replaceFirst("\\.wiki\\Z", ""))
+          .exists(sshKey => sshKey.allowWrite && SshUtil.str2PublicKey(sshKey.publicKey).contains(key))
     }
   }
 
@@ -149,8 +179,13 @@ class DefaultGitUploadPack(owner: String, repoName: String)
 
   override protected def runTask(authType: AuthType): Unit = {
     val execute = Database() withSession { implicit session =>
+      val isWikiRepository = repoName.endsWith(".wiki")
       getRepository(owner, repoName.replaceFirst("\\.wiki\\Z", "")).exists { repositoryInfo =>
-        !repositoryInfo.repository.isPrivate || isReadableUser(authType, repositoryInfo)
+        if (isWikiRepository) {
+          isWikiReadableUser(authType, repositoryInfo)
+        } else {
+          !repositoryInfo.repository.isPrivate || isReadableUser(authType, repositoryInfo)
+        }
       }
     }
 
@@ -172,8 +207,13 @@ class DefaultGitReceivePack(owner: String, repoName: String, baseUrl: String, ss
 
   override protected def runTask(authType: AuthType): Unit = {
     val execute = Database() withSession { implicit session =>
+      val isWikiRepository = repoName.endsWith(".wiki")
       getRepository(owner, repoName.replaceFirst("\\.wiki\\Z", "")).exists { repositoryInfo =>
-        isWritableUser(authType, repositoryInfo)
+        if (isWikiRepository) {
+          isWikiWritableUser(authType, repositoryInfo)
+        } else {
+          isWritableUser(authType, repositoryInfo)
+        }
       }
     }
 

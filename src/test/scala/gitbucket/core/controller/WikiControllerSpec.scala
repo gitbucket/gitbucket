@@ -56,6 +56,31 @@ class WikiControllerSpec extends AnyFunSuite {
     }
   }
 
+  test("disabled wiki pages cannot be read") {
+    withWiki { (server, _) =>
+      val settings = server.postForm(
+        "/root/wiki_test/settings/options",
+        Seq(
+          "isPrivate" -> "false",
+          "issuesOption" -> "PUBLIC",
+          "wikiOption" -> "DISABLE",
+          "allowFork" -> "true",
+          "mergeOptions" -> "merge-commit",
+          "defaultMergeOption" -> "merge-commit",
+          "safeMode" -> "true"
+        ),
+        "root",
+        "root"
+      )
+      assert(settings.status == 302)
+
+      val page = server.getPage("/root/wiki_test/wiki/a%20b", "root", "root")
+      assert(page.status == 401)
+      val pages = server.getPage("/root/wiki_test/wiki/_pages", "root", "root")
+      assert(pages.status == 401)
+    }
+  }
+
   test("news feed links to wiki pages are URL-encoded") {
     withWiki { (server, httpClient) =>
       val (_, dashboard) = get(httpClient, s"http://localhost:${server.port}/")
