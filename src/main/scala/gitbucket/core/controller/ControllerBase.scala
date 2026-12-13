@@ -265,6 +265,14 @@ abstract class ControllerBase
     rawData
   }
 
+  /**
+   * Whether the Accept header lists the given media type (ignoring parameters such as `q`).
+   */
+  protected def acceptsMediaType(mediaType: String): Boolean =
+    Option(request.getHeader("Accept")).exists(_.split(",").exists { mediaRange =>
+      mediaRange.trim.takeWhile(_ != ';').trim.equalsIgnoreCase(mediaType)
+    })
+
   // jenkins send message as 'application/x-www-form-urlencoded' but scalatra already parsed as multi-part-request.
   def extractFromJsonBody[A](implicit request: HttpServletRequest, mf: Manifest[A]): Option[A] = {
     (request.contentType.map(_.split(";").head.toLowerCase) match {

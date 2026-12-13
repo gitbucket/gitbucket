@@ -48,7 +48,7 @@ object ApiRepository {
       `private` = repository.isPrivate,
       default_branch = repository.defaultBranch,
       owner = owner,
-      has_issues = if (repository.options.issuesOption == "DISABLE") false else true,
+      has_issues = repository.options.issuesOption != "DISABLE",
       has_wiki = repository.options.wikiOption != "DISABLE",
       created_at = repository.registeredDate,
       updated_at = repository.updatedDate,

@@ -77,12 +77,13 @@ trait ApiRepositoryContentsControllerBase extends ControllerBase {
           .flatMap { f =>
             val largeFile = params.get("large_file").exists(s => s.equals("true"))
             val content = getContentFromId(git, f.id, largeFile)
-            request.getHeader("Accept") match {
-              case accept @ ("application/vnd.github.v3.raw" | "application/vnd.github.raw") => {
+            Seq("application/vnd.github.v3.raw", "application/vnd.github.raw", "application/vnd.github.v3.html")
+              .find(acceptsMediaType) match {
+              case Some(accept @ ("application/vnd.github.v3.raw" | "application/vnd.github.raw")) => {
                 contentType = accept
                 content
               }
-              case "application/vnd.github.v3.html" if isRenderable(f.name) => {
+              case Some("application/vnd.github.v3.html") if isRenderable(f.name) => {
                 contentType = "application/vnd.github.v3.html"
                 content.map { c =>
                   List(
@@ -106,7 +107,7 @@ trait ApiRepositoryContentsControllerBase extends ControllerBase {
                   ).mkString
                 }
               }
-              case "application/vnd.github.v3.html" => {
+              case Some("application/vnd.github.v3.html") => {
                 contentType = "application/vnd.github.v3.html"
                 content.map { c =>
                   List(

@@ -154,7 +154,7 @@ trait ApiReleaseControllerBase extends ControllerBase {
     val fileId = params("fileId")
     getReleaseAsset(repository.owner, repository.name, tag, fileId)
       .map { asset =>
-        if (Option(request.getHeader("Accept")).exists(_.contains("application/octet-stream"))) {
+        if (acceptsMediaType("application/octet-stream")) {
           response.setHeader("Content-Disposition", s"attachment; filename=${asset.label}")
           RawData(
             FileUtil.getSafeMimeType(asset.label),

@@ -1227,13 +1227,21 @@ class ApiIntegrationTest extends AnyFunSuite {
       val fileId = (parse(uploaded.body) \ "file_id").extract[String]
       val path = s"/api/v3/repos/root/release_asset_download_test/releases/v1/assets/$fileId"
 
-      val (status, downloaded) = server.getApiBytes(path, "application/octet-stream", "root", "root")
-      assert(status == 200)
-      assert(java.util.Arrays.equals(downloaded, content), "downloaded content differs")
+      Seq(
+        "application/octet-stream",
+        "application/json, application/octet-stream",
+        "Application/Octet-Stream; q=1"
+      ).foreach { accept =>
+        val (status, downloaded) = server.getApiBytes(path, accept, "root", "root")
+        assert(status == 200, accept)
+        assert(java.util.Arrays.equals(downloaded, content), s"downloaded content differs: $accept")
+      }
 
-      val (jsonStatus, json) = server.getApiBytes(path, "application/json", "root", "root")
-      assert(jsonStatus == 200)
-      assert((parse(new String(json, "UTF-8")) \ "file_id").extract[String] == fileId)
+      Seq("application/json", "application/octet-streamx").foreach { accept =>
+        val (jsonStatus, json) = server.getApiBytes(path, accept, "root", "root")
+        assert(jsonStatus == 200, accept)
+        assert((parse(new String(json, "UTF-8")) \ "file_id").extract[String] == fileId, accept)
+      }
 
       assert(server.getAnonymousBytes(path)._1 == 401)
     }
@@ -1266,7 +1274,12 @@ class ApiIntegrationTest extends AnyFunSuite {
       repo.createContent().branch("main").content("raw content").message("Add a file").path("a.txt").commit()
       val path = "/api/v3/repos/root/raw_contents_test/contents/a.txt"
 
-      Seq("application/vnd.github.raw", "application/vnd.github.v3.raw").foreach { accept =>
+      Seq(
+        "application/vnd.github.raw",
+        "application/vnd.github.v3.raw",
+        "application/vnd.github.raw, */*",
+        "application/vnd.github.v3.raw; charset=utf-8"
+      ).foreach { accept =>
         val (status, body) = server.getApiBytes(path, accept, "root", "root")
         assert(status == 200, accept)
         assert(new String(body, "UTF-8") == "raw content", accept)
