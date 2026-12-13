@@ -22,30 +22,32 @@ trait ApiIssueControllerBase extends ControllerBase {
    * https://developer.github.com/v3/issues/#list-issues-for-a-repository
    */
   get("/api/v3/repos/:owner/:repository/issues")(referrersOnly { repository =>
-    val page = IssueSearchCondition.page(request)
-    // TODO: more api spec condition
-    val condition = IssueSearchCondition(request)
-    // val baseOwner = getAccountByUserName(repository.owner).get
+    if (isIssueReadable(repository)) {
+      val page = IssueSearchCondition.page(request)
+      // TODO: more api spec condition
+      val condition = IssueSearchCondition(request)
+      // val baseOwner = getAccountByUserName(repository.owner).get
 
-    val issues: List[(Issue, Account, List[Account])] =
-      searchIssueByApi(
-        condition = condition,
-        offset = (page - 1) * PullRequestLimit,
-        limit = PullRequestLimit,
-        repos = repository.owner -> repository.name
-      )
+      val issues: List[(Issue, Account, List[Account])] =
+        searchIssueByApi(
+          condition = condition,
+          offset = (page - 1) * PullRequestLimit,
+          limit = PullRequestLimit,
+          repos = repository.owner -> repository.name
+        )
 
-    JsonFormat(issues.map { case (issue, issueUser, assigneeUsers) =>
-      ApiIssue(
-        issue = issue,
-        repositoryName = RepositoryName(repository),
-        user = ApiUser(issueUser),
-        assignees = assigneeUsers.map(ApiUser(_)),
-        labels = getIssueLabels(repository.owner, repository.name, issue.issueId)
-          .map(ApiLabel(_, RepositoryName(repository))),
-        issue.milestoneId.flatMap { getApiMilestone(repository, _) }
-      )
-    })
+      JsonFormat(issues.map { case (issue, issueUser, assigneeUsers) =>
+        ApiIssue(
+          issue = issue,
+          repositoryName = RepositoryName(repository),
+          user = ApiUser(issueUser),
+          assignees = assigneeUsers.map(ApiUser(_)),
+          labels = getIssueLabels(repository.owner, repository.name, issue.issueId)
+            .map(ApiLabel(_, RepositoryName(repository))),
+          issue.milestoneId.flatMap { getApiMilestone(repository, _) }
+        )
+      })
+    } else Unauthorized()
   })
 
   /*
@@ -53,24 +55,27 @@ trait ApiIssueControllerBase extends ControllerBase {
    * https://developer.github.com/v3/issues/#get-a-single-issue
    */
   get("/api/v3/repos/:owner/:repository/issues/:id")(referrersOnly { repository =>
-    (for {
-      issueId <- params("id").toIntOpt
-      issue <- getIssue(repository.owner, repository.name, issueId.toString)
-      assigneeUsers = getIssueAssignees(repository.owner, repository.name, issueId)
-      users = getAccountsByUserNames(Set(issue.openedUserName) ++ assigneeUsers.map(_.assigneeUserName), Set())
-      openedUser <- users.get(issue.openedUserName)
-    } yield {
-      JsonFormat(
-        ApiIssue(
-          issue,
-          RepositoryName(repository),
-          ApiUser(openedUser),
-          assigneeUsers.flatMap(x => users.get(x.assigneeUserName)).map(ApiUser(_)),
-          getIssueLabels(repository.owner, repository.name, issue.issueId).map(ApiLabel(_, RepositoryName(repository))),
-          issue.milestoneId.flatMap { getApiMilestone(repository, _) }
+    if (isIssueReadable(repository)) {
+      (for {
+        issueId <- params("id").toIntOpt
+        issue <- getIssue(repository.owner, repository.name, issueId.toString)
+        assigneeUsers = getIssueAssignees(repository.owner, repository.name, issueId)
+        users = getAccountsByUserNames(Set(issue.openedUserName) ++ assigneeUsers.map(_.assigneeUserName), Set())
+        openedUser <- users.get(issue.openedUserName)
+      } yield {
+        JsonFormat(
+          ApiIssue(
+            issue,
+            RepositoryName(repository),
+            ApiUser(openedUser),
+            assigneeUsers.flatMap(x => users.get(x.assigneeUserName)).map(ApiUser(_)),
+            getIssueLabels(repository.owner, repository.name, issue.issueId)
+              .map(ApiLabel(_, RepositoryName(repository))),
+            issue.milestoneId.flatMap { getApiMilestone(repository, _) }
+          )
         )
-      )
-    }) getOrElse NotFound()
+      }) getOrElse NotFound()
+    } else Unauthorized()
   })
 
   /*

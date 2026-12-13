@@ -88,59 +88,63 @@ trait PullRequestsControllerBase extends ControllerBase {
   private case class MergeForm(message: String, strategy: String, isDraft: Boolean)
 
   get("/:owner/:repository/pulls")(referrersOnly { repository =>
-    val q = request.getParameter("q")
-    Option(q) match {
-      case Some(filter) if filter.contains("is:issue") =>
-        redirect(s"/${repository.owner}/${repository.name}/issues?q=${StringUtil.urlEncode(q)}")
-      case Some(filter) =>
-        val condition = IssueSearchCondition(filter)
-        if (condition.isEmpty) {
-          // Redirect to keyword search
-          redirect(s"/${repository.owner}/${repository.name}/search?q=${StringUtil.urlEncode(q)}&type=pulls")
-        } else {
-          searchPullRequests(repository, IssueSearchCondition(filter), IssueSearchCondition.page(request))
-        }
-      case None =>
-        searchPullRequests(repository, IssueSearchCondition(request), IssueSearchCondition.page(request))
-    }
+    if (isIssueReadable(repository)) {
+      val q = request.getParameter("q")
+      Option(q) match {
+        case Some(filter) if filter.contains("is:issue") =>
+          redirect(s"/${repository.owner}/${repository.name}/issues?q=${StringUtil.urlEncode(q)}")
+        case Some(filter) =>
+          val condition = IssueSearchCondition(filter)
+          if (condition.isEmpty) {
+            // Redirect to keyword search
+            redirect(s"/${repository.owner}/${repository.name}/search?q=${StringUtil.urlEncode(q)}&type=pulls")
+          } else {
+            searchPullRequests(repository, IssueSearchCondition(filter), IssueSearchCondition.page(request))
+          }
+        case None =>
+          searchPullRequests(repository, IssueSearchCondition(request), IssueSearchCondition.page(request))
+      }
+    } else Unauthorized()
   })
 
   get("/:owner/:repository/pull/:id")(referrersOnly { repository =>
-    params("id").toIntOpt.flatMap { issueId =>
-      getPullRequest(repository.owner, repository.name, issueId) map { case (issue, pullreq) =>
-        val (commits, diffs) =
-          getRequestCompareInfo(
-            repository.owner,
-            repository.name,
-            pullreq.commitIdFrom,
-            repository.owner,
-            repository.name,
-            pullreq.commitIdTo,
-            context.settings
-          )
+    if (isIssueReadable(repository)) {
+      params("id").toIntOpt.flatMap { issueId =>
+        getPullRequest(repository.owner, repository.name, issueId) map { case (issue, pullreq) =>
+          val (commits, diffs) =
+            getRequestCompareInfo(
+              repository.owner,
+              repository.name,
+              pullreq.commitIdFrom,
+              repository.owner,
+              repository.name,
+              pullreq.commitIdTo,
+              context.settings
+            )
 
-        html.conversation(
-          issue,
-          pullreq,
-          commits.flatten,
-          getPullRequestComments(repository.owner, repository.name, issue.issueId, commits.flatten),
-          diffs.size,
-          getIssueLabels(repository.owner, repository.name, issueId),
-          getIssueAssignees(repository.owner, repository.name, issueId),
-          getAssignableUserNames(repository.owner, repository.name),
-          getMilestonesWithIssueCount(repository.owner, repository.name),
-          getPriorities(repository.owner, repository.name),
-          getLabels(repository.owner, repository.name),
-          getCustomFieldsWithValue(repository.owner, repository.name, issueId).filter(_._1.enableForPullRequests),
-          isEditable(repository),
-          isManageable(repository),
-          hasDeveloperRole(pullreq.requestUserName, pullreq.requestRepositoryName, context.loginAccount),
-          repository,
-          getRepository(pullreq.requestUserName, pullreq.requestRepositoryName),
-          flash.iterator.map(f => f._1 -> f._2.toString).toMap
-        )
-      }
-    } getOrElse NotFound()
+          html.conversation(
+            issue,
+            pullreq,
+            commits.flatten,
+            getPullRequestComments(repository.owner, repository.name, issue.issueId, commits.flatten),
+            diffs.size,
+            getIssueLabels(repository.owner, repository.name, issueId),
+            getIssueAssignees(repository.owner, repository.name, issueId),
+            getAssignableUserNames(repository.owner, repository.name),
+            getMilestonesWithIssueCount(repository.owner, repository.name),
+            getPriorities(repository.owner, repository.name),
+            getLabels(repository.owner, repository.name),
+            getCustomFieldsWithValue(repository.owner, repository.name, issueId).filter(_._1.enableForPullRequests),
+            isIssueEditable(repository),
+            isManageable(repository),
+            hasDeveloperRole(pullreq.requestUserName, pullreq.requestRepositoryName, context.loginAccount),
+            repository,
+            getRepository(pullreq.requestUserName, pullreq.requestRepositoryName),
+            flash.iterator.map(f => f._1 -> f._2.toString).toMap
+          )
+        }
+      } getOrElse NotFound()
+    } else Unauthorized()
   })
 
   get("/:owner/:repository/pull/:id/commits")(referrersOnly { repository =>
@@ -643,57 +647,61 @@ trait PullRequestsControllerBase extends ControllerBase {
 
   post("/:owner/:repository/pulls/new", pullRequestForm)(readableUsersOnlyWithForm { (form, repository) =>
     context.withLoginAccount { loginAccount =>
-      getRepository(form.requestUserName, form.requestRepositoryName)
-        .filter(source => isReadable(source.repository, Some(loginAccount)))
-        .map { _ =>
-          val manageable = isManageable(repository)
+      if (isIssueEditable(repository)) {
+        getRepository(form.requestUserName, form.requestRepositoryName)
+          .filter(source => isReadable(source.repository, Some(loginAccount)))
+          .map { _ =>
+            val manageable = isManageable(repository)
 
-          val issueId = insertIssue(
-            owner = repository.owner,
-            repository = repository.name,
-            loginUser = loginAccount.userName,
-            title = form.title,
-            content = form.content,
-            milestoneId = if (manageable) form.milestoneId else None,
-            priorityId = if (manageable) form.priorityId else None,
-            isPullRequest = true
-          )
+            val issueId = insertIssue(
+              owner = repository.owner,
+              repository = repository.name,
+              loginUser = loginAccount.userName,
+              title = form.title,
+              content = form.content,
+              milestoneId = if (manageable) form.milestoneId else None,
+              priorityId = if (manageable) form.priorityId else None,
+              isPullRequest = true
+            )
 
-          createPullRequest(
-            originRepository = repository,
-            issueId = issueId,
-            originBranch = form.targetBranch,
-            requestUserName = form.requestUserName,
-            requestRepositoryName = form.requestRepositoryName,
-            requestBranch = form.requestBranch,
-            commitIdFrom = form.commitIdFrom,
-            commitIdTo = form.commitIdTo,
-            isDraft = form.isDraft,
-            loginAccount = loginAccount,
-            settings = context.settings
-          )
+            createPullRequest(
+              originRepository = repository,
+              issueId = issueId,
+              originBranch = form.targetBranch,
+              requestUserName = form.requestUserName,
+              requestRepositoryName = form.requestRepositoryName,
+              requestBranch = form.requestBranch,
+              commitIdFrom = form.commitIdFrom,
+              commitIdTo = form.commitIdTo,
+              isDraft = form.isDraft,
+              loginAccount = loginAccount,
+              settings = context.settings
+            )
 
-          if (manageable) {
-            // insert assignees
-            form.assigneeUserNames.foreach { value =>
-              value.split(",").foreach { userName =>
-                registerIssueAssignee(repository.owner, repository.name, issueId, userName)
+            if (manageable) {
+              // insert assignees
+              form.assigneeUserNames.foreach { value =>
+                value.split(",").foreach { userName =>
+                  registerIssueAssignee(repository.owner, repository.name, issueId, userName)
+                }
               }
-            }
-            // insert labels
-            form.labelNames.foreach { value =>
-              val labels = getLabels(repository.owner, repository.name)
-              value.split(",").foreach { labelName =>
-                labels.find(_.labelName == labelName).map { label =>
-                  registerIssueLabel(repository.owner, repository.name, issueId, label.labelId)
+              // insert labels
+              form.labelNames.foreach { value =>
+                val labels = getLabels(repository.owner, repository.name)
+                value.split(",").foreach { labelName =>
+                  labels.find(_.labelName == labelName).map { label =>
+                    registerIssueLabel(repository.owner, repository.name, issueId, label.labelId)
+                  }
                 }
               }
             }
-          }
 
-          redirect(s"/${repository.owner}/${repository.name}/pull/$issueId")
-        }
-        .getOrElse(Unauthorized())
+            redirect(s"/${repository.owner}/${repository.name}/pull/$issueId")
+          }
+          .getOrElse(Unauthorized())
+      } else {
+        Unauthorized()
+      }
     }
   })
 
@@ -771,7 +779,7 @@ trait PullRequestsControllerBase extends ControllerBase {
       countIssue(condition.copy(state = "closed"), IssueSearchOption.PullRequests, repository.owner -> repository.name),
       condition,
       repository,
-      isEditable(repository),
+      isIssueEditable(repository),
       isManageable(repository)
     )
   }
@@ -852,15 +860,4 @@ trait PullRequestsControllerBase extends ControllerBase {
     hasDeveloperRole(repository.owner, repository.name, context.loginAccount)
   }
 
-  /**
-   * Tests whether the logged-in user can post pull requests.
-   */
-  private def isEditable(repository: RepositoryInfo)(implicit context: Context): Boolean = {
-    repository.repository.options.issuesOption match {
-      case "ALL"     => !repository.repository.isPrivate && context.loginAccount.isDefined
-      case "PUBLIC"  => hasGuestRole(repository.owner, repository.name, context.loginAccount)
-      case "PRIVATE" => hasDeveloperRole(repository.owner, repository.name, context.loginAccount)
-      case "DISABLE" => false
-    }
-  }
 }

@@ -29,32 +29,34 @@ trait ApiPullRequestControllerBase extends ControllerBase {
    * https://developer.github.com/v3/pulls/#list-pull-requests
    */
   get("/api/v3/repos/:owner/:repository/pulls")(referrersOnly { repository =>
-    val page = IssueSearchCondition.page(request)
-    // TODO: more api spec condition
-    val condition = IssueSearchCondition(request)
-    val baseOwner = getAccountByUserName(repository.owner).get
+    if (isIssueReadable(repository)) {
+      val page = IssueSearchCondition.page(request)
+      // TODO: more api spec condition
+      val condition = IssueSearchCondition(request)
+      val baseOwner = getAccountByUserName(repository.owner).get
 
-    val issues: List[(Issue, Account, Int, PullRequest, Repository, Account, List[Account])] =
-      searchPullRequestByApi(
-        condition = condition,
-        offset = (page - 1) * PullRequestLimit,
-        limit = PullRequestLimit,
-        repos = repository.owner -> repository.name
-      )
+      val issues: List[(Issue, Account, Int, PullRequest, Repository, Account, List[Account])] =
+        searchPullRequestByApi(
+          condition = condition,
+          offset = (page - 1) * PullRequestLimit,
+          limit = PullRequestLimit,
+          repos = repository.owner -> repository.name
+        )
 
-    JsonFormat(issues.map { case (issue, issueUser, commentCount, pullRequest, headRepo, headOwner, assignees) =>
-      ApiPullRequest(
-        issue = issue,
-        pullRequest = pullRequest,
-        headRepo = ApiRepository(headRepo, ApiUser(headOwner)),
-        baseRepo = ApiRepository(repository, ApiUser(baseOwner)),
-        user = ApiUser(issueUser),
-        labels = getIssueLabels(repository.owner, repository.name, issue.issueId)
-          .map(ApiLabel(_, RepositoryName(repository))),
-        assignees = assignees.map(ApiUser.apply),
-        mergedComment = getMergedComment(repository.owner, repository.name, issue.issueId)
-      )
-    })
+      JsonFormat(issues.map { case (issue, issueUser, commentCount, pullRequest, headRepo, headOwner, assignees) =>
+        ApiPullRequest(
+          issue = issue,
+          pullRequest = pullRequest,
+          headRepo = ApiRepository(headRepo, ApiUser(headOwner)),
+          baseRepo = ApiRepository(repository, ApiUser(baseOwner)),
+          user = ApiUser(issueUser),
+          labels = getIssueLabels(repository.owner, repository.name, issue.issueId)
+            .map(ApiLabel(_, RepositoryName(repository))),
+          assignees = assignees.map(ApiUser.apply),
+          mergedComment = getMergedComment(repository.owner, repository.name, issue.issueId)
+        )
+      })
+    } else Unauthorized()
   })
 
   /*
@@ -62,11 +64,13 @@ trait ApiPullRequestControllerBase extends ControllerBase {
    * https://developer.github.com/v3/pulls/#get-a-single-pull-request
    */
   get("/api/v3/repos/:owner/:repository/pulls/:id")(referrersOnly { repository =>
-    (for {
-      issueId <- params("id").toIntOpt
-    } yield {
-      JsonFormat(getApiPullRequest(repository, issueId))
-    }) getOrElse NotFound()
+    if (isIssueReadable(repository)) {
+      (for {
+        issueId <- params("id").toIntOpt
+      } yield {
+        JsonFormat(getApiPullRequest(repository, issueId))
+      }) getOrElse NotFound()
+    } else Unauthorized()
   })
 
   /*
@@ -75,72 +79,43 @@ trait ApiPullRequestControllerBase extends ControllerBase {
    * requested #1843
    */
   post("/api/v3/repos/:owner/:repository/pulls")(readableUsersOnly { repository =>
-    extractFromJsonBody[Either[CreateAPullRequest, CreateAPullRequestAlt]].map { data =>
-      data match {
-        case Left(createPullReq) =>
-          val (reqOwner, reqBranch) = parseCompareIdentifier(createPullReq.head, repository.owner)
-          getRepository(reqOwner, repository.name)
-            .filter(source => context.loginAccount.exists(account => isReadable(source.repository, Some(account))))
-            .flatMap { forkedRepository =>
-              getPullRequestCommitFromTo(repository, forkedRepository, createPullReq.base, reqBranch) match {
-                case (Some(commitIdFrom), Some(commitIdTo)) =>
-                  val issueId = insertIssue(
-                    owner = repository.owner,
-                    repository = repository.name,
-                    loginUser = context.loginAccount.get.userName,
-                    title = createPullReq.title,
-                    content = createPullReq.body,
-                    milestoneId = None,
-                    priorityId = None,
-                    isPullRequest = true
-                  )
-
-                  createPullRequest(
-                    originRepository = repository,
-                    issueId = issueId,
-                    originBranch = createPullReq.base,
-                    requestUserName = reqOwner,
-                    requestRepositoryName = repository.name,
-                    requestBranch = reqBranch,
-                    commitIdFrom = commitIdFrom.getName,
-                    commitIdTo = commitIdTo.getName,
-                    isDraft = createPullReq.draft.getOrElse(false),
-                    loginAccount = context.loginAccount.get,
-                    settings = context.settings
-                  )
-                  getApiPullRequest(repository, issueId).map(JsonFormat(_))
-                case _ =>
-                  None
-              }
-            }
-            .getOrElse {
-              NotFound()
-            }
-        case Right(createPullReqAlt) =>
-          if (!isWritable(repository.repository, context.loginAccount)) {
-            Unauthorized()
-          } else {
-            val (reqOwner, reqBranch) = parseCompareIdentifier(createPullReqAlt.head, repository.owner)
+    if (!isIssueEditable(repository)) {
+      Unauthorized()
+    } else
+      extractFromJsonBody[Either[CreateAPullRequest, CreateAPullRequestAlt]].map { data =>
+        data match {
+          case Left(createPullReq) =>
+            val (reqOwner, reqBranch) = parseCompareIdentifier(createPullReq.head, repository.owner)
             getRepository(reqOwner, repository.name)
               .filter(source => context.loginAccount.exists(account => isReadable(source.repository, Some(account))))
               .flatMap { forkedRepository =>
-                getPullRequestCommitFromTo(repository, forkedRepository, createPullReqAlt.base, reqBranch) match {
+                getPullRequestCommitFromTo(repository, forkedRepository, createPullReq.base, reqBranch) match {
                   case (Some(commitIdFrom), Some(commitIdTo)) =>
-                    changeIssueToPullRequest(repository.owner, repository.name, createPullReqAlt.issue)
+                    val issueId = insertIssue(
+                      owner = repository.owner,
+                      repository = repository.name,
+                      loginUser = context.loginAccount.get.userName,
+                      title = createPullReq.title,
+                      content = createPullReq.body,
+                      milestoneId = None,
+                      priorityId = None,
+                      isPullRequest = true
+                    )
+
                     createPullRequest(
                       originRepository = repository,
-                      issueId = createPullReqAlt.issue,
-                      originBranch = createPullReqAlt.base,
+                      issueId = issueId,
+                      originBranch = createPullReq.base,
                       requestUserName = reqOwner,
                       requestRepositoryName = repository.name,
                       requestBranch = reqBranch,
                       commitIdFrom = commitIdFrom.getName,
                       commitIdTo = commitIdTo.getName,
-                      isDraft = false,
+                      isDraft = createPullReq.draft.getOrElse(false),
                       loginAccount = context.loginAccount.get,
                       settings = context.settings
                     )
-                    getApiPullRequest(repository, createPullReqAlt.issue).map(JsonFormat(_))
+                    getApiPullRequest(repository, issueId).map(JsonFormat(_))
                   case _ =>
                     None
                 }
@@ -148,9 +123,41 @@ trait ApiPullRequestControllerBase extends ControllerBase {
               .getOrElse {
                 NotFound()
               }
-          }
-      }
-    } getOrElse BadRequest()
+          case Right(createPullReqAlt) =>
+            if (!isWritable(repository.repository, context.loginAccount)) {
+              Unauthorized()
+            } else {
+              val (reqOwner, reqBranch) = parseCompareIdentifier(createPullReqAlt.head, repository.owner)
+              getRepository(reqOwner, repository.name)
+                .filter(source => context.loginAccount.exists(account => isReadable(source.repository, Some(account))))
+                .flatMap { forkedRepository =>
+                  getPullRequestCommitFromTo(repository, forkedRepository, createPullReqAlt.base, reqBranch) match {
+                    case (Some(commitIdFrom), Some(commitIdTo)) =>
+                      changeIssueToPullRequest(repository.owner, repository.name, createPullReqAlt.issue)
+                      createPullRequest(
+                        originRepository = repository,
+                        issueId = createPullReqAlt.issue,
+                        originBranch = createPullReqAlt.base,
+                        requestUserName = reqOwner,
+                        requestRepositoryName = repository.name,
+                        requestBranch = reqBranch,
+                        commitIdFrom = commitIdFrom.getName,
+                        commitIdTo = commitIdTo.getName,
+                        isDraft = false,
+                        loginAccount = context.loginAccount.get,
+                        settings = context.settings
+                      )
+                      getApiPullRequest(repository, createPullReqAlt.issue).map(JsonFormat(_))
+                    case _ =>
+                      None
+                  }
+                }
+                .getOrElse {
+                  NotFound()
+                }
+            }
+        }
+      } getOrElse BadRequest()
   })
 
   /*

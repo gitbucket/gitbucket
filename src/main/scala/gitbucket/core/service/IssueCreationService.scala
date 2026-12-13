@@ -84,15 +84,4 @@ trait IssueCreationService {
     hasOwnerRole(repository.owner, repository.name, context.loginAccount)
   }
 
-  /**
-   * Tests whether an logged-in user can post issues.
-   */
-  protected def isIssueEditable(repository: RepositoryInfo)(implicit context: Context, s: Session): Boolean = {
-    repository.repository.options.issuesOption match {
-      case "ALL"     => !repository.repository.isPrivate && context.loginAccount.isDefined
-      case "PUBLIC"  => hasGuestRole(repository.owner, repository.name, context.loginAccount)
-      case "PRIVATE" => hasDeveloperRole(repository.owner, repository.name, context.loginAccount)
-      case "DISABLE" => false
-    }
-  }
 }
