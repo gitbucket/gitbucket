@@ -332,6 +332,8 @@ trait WebHookService {
               HttpClientBuilder.create.useSystemProperties
                 .setConnectionManager(OutboundRequests.connectionManager(settings.webHook, describe(webHook)))
                 .setDefaultRequestConfig(requestConfig)
+                // A redirect is the delivery's response, as usual for webhooks; following it would drop the POST body
+                .disableRedirectHandling()
                 .addInterceptorLast(itcp)
                 .build
             ) { httpClient =>
