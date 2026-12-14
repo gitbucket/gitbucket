@@ -2,7 +2,7 @@ import com.jsuereth.sbtpgp.PgpKeys._
 
 val Organization = "io.github.gitbucket"
 val Name = "gitbucket"
-val GitBucketVersion = "4.48.0"
+val GitBucketVersion = "4.49.0"
 // On a Scalatra upgrade, check the backports in src/main/scala/gitbucket/core/scalatra (see their Scaladoc)
 val ScalatraVersion = "3.2.1"
 val JettyVersion = "10.0.26"

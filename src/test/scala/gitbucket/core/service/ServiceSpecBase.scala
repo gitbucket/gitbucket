@@ -58,6 +58,7 @@ trait ServiceSpecBase {
         notification = false,
         limitVisibleRepositories = false,
         compareNoCheckByDefault = false,
+        allowAccountRenameWithoutPluginSupport = false,
       ),
       ssh = Ssh(
         enabled = false,
