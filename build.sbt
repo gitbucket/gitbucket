@@ -33,7 +33,7 @@ libraryDependencies ++= Seq(
   "commons-io"                % "commons-io"                   % "2.22.0",
   "io.github.gitbucket"       % "solidbase"                    % "1.1.0",
   "io.github.gitbucket"       % "markedj"                      % "1.0.21",
-  "org.tukaani"               % "xz"                           % "1.12",
+  "org.tukaani"               % "xz"                           % "1.13",
   "org.apache.commons"        % "commons-compress"             % "1.28.0",
   "org.apache.commons"        % "commons-email"                % "1.6.0",
   "commons-net"               % "commons-net"                  % "3.13.0",
