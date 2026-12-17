@@ -8,7 +8,16 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-java@v6.3.0'
         - 'actions/upload-artifact@v7.0.2'
+    '.github/workflows/dependency-graph.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'sbt/setup-sbt@v1.5.16'
+        - 'scalacenter/sbt-dependency-submission@v3'
 dependencies:
+    'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9':
+        ref: 'v6.1.0'
+        commit: 'sha1-55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
+        owner_id: 44036562
+        repo_id: 215566462
     'actions/cache@v6.1.0':
         ref: 'v6.1.0'
         commit: 'sha1-55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
@@ -24,8 +33,53 @@ dependencies:
         commit: 'sha1-d1374f8ac74474200d16ef8ecee22c7ae7a51880'
         owner_id: 44036562
         repo_id: 196057608
+    'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a':
+        ref: 'v7.0.1'
+        commit: 'sha1-043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
+        owner_id: 44036562
+        repo_id: 192625955
     'actions/upload-artifact@v7.0.2':
         ref: 'v7.0.2'
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
+    'carabiner-dev/actions@16009dca48ac369882d4333f1d15d7cd3a4ded31':
+        ref: 'v1.2.4'
+        commit: 'sha1-16009dca48ac369882d4333f1d15d7cd3a4ded31'
+        owner_id: 193936921
+        repo_id: 941189561
+    'carabiner-dev/actions@2fec8bd8e1dcfdea26080648070b4827f1fa0584':
+        ref: 'main'
+        commit: 'sha1-2fec8bd8e1dcfdea26080648070b4827f1fa0584'
+        owner_id: 193936921
+        repo_id: 941189561
+        uses:
+            - 'carabiner-dev/actions@16009dca48ac369882d4333f1d15d7cd3a4ded31'
+    'carabiner-dev/actions@32587e82f960d49b36101e8c45d1956e511965d3':
+        ref: 'v1.2.9'
+        commit: 'sha1-32587e82f960d49b36101e8c45d1956e511965d3'
+        owner_id: 193936921
+        repo_id: 941189561
+        uses:
+            - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
+            - 'carabiner-dev/actions@d6d91c5c88723021a8798392cb9780c89ff6fdad'
+    'carabiner-dev/actions@d6d91c5c88723021a8798392cb9780c89ff6fdad':
+        ref: 'v1.2.7'
+        commit: 'sha1-d6d91c5c88723021a8798392cb9780c89ff6fdad'
+        owner_id: 193936921
+        repo_id: 941189561
+        uses:
+            - 'carabiner-dev/actions@2fec8bd8e1dcfdea26080648070b4827f1fa0584'
+    'sbt/setup-sbt@v1.5.16':
+        ref: 'v1.5.16'
+        commit: 'sha1-20cf087132cf939c160f0e53f87ba33634003e3e'
+        owner_id: 1158012
+        repo_id: 818716839
+        uses:
+            - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
+            - 'carabiner-dev/actions@32587e82f960d49b36101e8c45d1956e511965d3'
+    'scalacenter/sbt-dependency-submission@v3':
+        ref: 'v3'
+        commit: 'sha1-7b2f7e1418cb4a77fee99f9eb07c3f7577b9a867'
+        owner_id: 16118980
+        repo_id: 504158746
