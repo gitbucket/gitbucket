@@ -6,13 +6,15 @@ import gitbucket.core.service.{
   AccountService,
   CommitStatusService,
   IssueSearchOption,
+  IssuesService,
+  LabelsService,
   MilestonesService,
+  PrioritiesService,
   RepositoryService
 }
 import gitbucket.core.util.Implicits.*
 import gitbucket.core.util.{ReferrerAuthenticator, WritableUsersAuthenticator}
 import gitbucket.core.util.SyntaxSugars.*
-import gitbucket.core.view.helpers.{getAssignableUserNames, getLabels, getPriorities, searchIssue}
 import org.scalatra.forms.*
 import org.scalatra.i18n.Messages
 
@@ -22,11 +24,15 @@ class MilestonesController
     with RepositoryService
     with AccountService
     with CommitStatusService
+    with IssuesService
+    with LabelsService
+    with PrioritiesService
     with ReferrerAuthenticator
     with WritableUsersAuthenticator
 
 trait MilestonesControllerBase extends ControllerBase {
-  self: MilestonesService & RepositoryService & CommitStatusService & ReferrerAuthenticator &
+  self: MilestonesService & RepositoryService & CommitStatusService & IssuesService & LabelsService &
+    PrioritiesService & ReferrerAuthenticator &
     WritableUsersAuthenticator =>
 
   private case class MilestoneForm(title: String, description: Option[String], dueDate: Option[java.util.Date])
@@ -47,6 +53,7 @@ trait MilestonesControllerBase extends ControllerBase {
   })
 
   get("/:owner/:repository/milestone/:id")(referrersOnly { repository =>
+    if (!isIssueReadable(repository)) halt(Unauthorized())
     val milestone = getMilestone(repository.owner, repository.name, params("id").toInt)
     val page = IssueSearchCondition.page(request)
     val condition = IssueSearchCondition(

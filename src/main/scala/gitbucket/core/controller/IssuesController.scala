@@ -124,7 +124,7 @@ trait IssuesControllerBase extends ControllerBase {
   })
 
   get("/:owner/:repository/issues/new")(readableUsersOnly { repository =>
-    if (isIssueReadable(repository)) { // TODO Should this check is provided by authenticator?
+    if (isIssueEditable(repository)) { // TODO Should this check is provided by authenticator?
       html.create(
         getAssignableUserNames(repository.owner, repository.name),
         getMilestones(repository.owner, repository.name),
@@ -177,6 +177,7 @@ trait IssuesControllerBase extends ControllerBase {
 
   ajaxPost("/:owner/:repository/issues/edit_title/:id", issueTitleEditForm)(readableUsersOnlyWithForm {
     (title, repository) =>
+      if (!isIssueEditable(repository)) halt(Unauthorized())
       context.withLoginAccount { loginAccount =>
         getIssue(repository.owner, repository.name, params("id")).map { issue =>
           if (isEditableContent(repository.owner, repository.name, issue.openedUserName, loginAccount)) {
@@ -201,6 +202,7 @@ trait IssuesControllerBase extends ControllerBase {
   })
 
   ajaxPost("/:owner/:repository/issues/edit/:id", issueEditForm)(readableUsersOnlyWithForm { (content, repository) =>
+    if (!isIssueEditable(repository)) halt(Unauthorized())
     context.withLoginAccount { loginAccount =>
       getIssue(repository.owner, repository.name, params("id")).map { issue =>
         if (isEditableContent(repository.owner, repository.name, issue.openedUserName, loginAccount)) {
@@ -216,6 +218,7 @@ trait IssuesControllerBase extends ControllerBase {
   })
 
   post("/:owner/:repository/issue_comments/new", commentForm)(readableUsersOnlyWithForm { (form, repository) =>
+    if (!isIssueEditable(repository)) halt(Unauthorized())
     context.withLoginAccount { loginAccount =>
       getIssue(repository.owner, repository.name, form.issueId.toString).flatMap { issue =>
         val actionOpt =
@@ -232,6 +235,7 @@ trait IssuesControllerBase extends ControllerBase {
   })
 
   post("/:owner/:repository/issue_comments/state", issueStateForm)(readableUsersOnlyWithForm { (form, repository) =>
+    if (!isIssueEditable(repository)) halt(Unauthorized())
     context.withLoginAccount { loginAccount =>
       getIssue(repository.owner, repository.name, form.issueId.toString).flatMap { issue =>
         val actionOpt =
@@ -248,6 +252,7 @@ trait IssuesControllerBase extends ControllerBase {
   })
 
   ajaxPost("/:owner/:repository/issue_comments/edit/:id", commentForm)(readableUsersOnlyWithForm { (form, repository) =>
+    if (!isIssueEditable(repository)) halt(Unauthorized())
     context.withLoginAccount { loginAccount =>
       getComment(repository.owner, repository.name, params("id")).map { comment =>
         if (isEditableContent(repository.owner, repository.name, comment.commentedUserName, loginAccount)) {
@@ -259,6 +264,7 @@ trait IssuesControllerBase extends ControllerBase {
   })
 
   ajaxPost("/:owner/:repository/issue_comments/delete/:id")(readableUsersOnly { repository =>
+    if (!isIssueEditable(repository)) halt(Unauthorized())
     context.withLoginAccount { loginAccount =>
       getComment(repository.owner, repository.name, params("id")).map { comment =>
         if (isDeletableComment(repository.owner, repository.name, comment.commentedUserName, loginAccount)) {
@@ -269,6 +275,7 @@ trait IssuesControllerBase extends ControllerBase {
   })
 
   ajaxGet("/:owner/:repository/issues/_data/:id")(readableUsersOnly { repository =>
+    if (!isIssueEditable(repository)) halt(Unauthorized())
     context.withLoginAccount { loginAccount =>
       getIssue(repository.owner, repository.name, params("id")) map { x =>
         if (isEditableContent(x.userName, x.repositoryName, x.openedUserName, loginAccount)) {
@@ -303,6 +310,7 @@ trait IssuesControllerBase extends ControllerBase {
   })
 
   ajaxGet("/:owner/:repository/issue_comments/_data/:id")(readableUsersOnly { repository =>
+    if (!isIssueEditable(repository)) halt(Unauthorized())
     context.withLoginAccount { loginAccount =>
       getComment(repository.owner, repository.name, params("id")) map { x =>
         if (isEditableContent(x.userName, x.repositoryName, x.commentedUserName, loginAccount)) {

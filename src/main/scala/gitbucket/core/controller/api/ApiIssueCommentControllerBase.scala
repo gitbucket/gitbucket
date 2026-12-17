@@ -14,6 +14,7 @@ trait ApiIssueCommentControllerBase extends ControllerBase {
    * https://docs.github.com/en/rest/reference/issues#list-issue-comments-for-a-repository
    */
   get("/api/v3/repos/:owner/:repository/issues/:id/comments")(referrersOnly { repository =>
+    if (!isIssueReadable(repository)) halt(Unauthorized())
     (for {
       issueId <- params("id").toIntOpt
       comments = getCommentsForApi(repository.owner, repository.name, issueId)
@@ -29,6 +30,7 @@ trait ApiIssueCommentControllerBase extends ControllerBase {
    * https://docs.github.com/en/rest/reference/issues#get-an-issue-comment
    */
   get("/api/v3/repos/:owner/:repository/issues/comments/:id")(referrersOnly { repository =>
+    if (!isIssueReadable(repository)) halt(Unauthorized())
     val commentId = params("id").toInt
     getCommentForApi(repository.owner, repository.name, commentId) match {
       case Some((issueComment, user, issue)) =>
@@ -44,6 +46,7 @@ trait ApiIssueCommentControllerBase extends ControllerBase {
    * https://docs.github.com/en/rest/reference/issues#update-an-issue-comment
    */
   patch("/api/v3/repos/:owner/:repository/issues/comments/:id")(readableUsersOnly { repository =>
+    if (!isIssueEditable(repository)) halt(Unauthorized())
     val commentId = params("id")
     val result = for {
       issueComment <- getComment(repository.owner, repository.name, commentId)
@@ -80,6 +83,7 @@ trait ApiIssueCommentControllerBase extends ControllerBase {
    * https://docs.github.com/en/rest/reference/issues#delete-an-issue-comment
    */
   delete("/api/v3/repos/:owner/:repository/issues/comments/:id")(readableUsersOnly { repository =>
+    if (!isIssueEditable(repository)) halt(Unauthorized())
     val maybeDeleteResponse: Option[Either[ActionResult, Option[Int]]] =
       for {
         commentId <- params("id").toIntOpt
@@ -112,6 +116,7 @@ trait ApiIssueCommentControllerBase extends ControllerBase {
    */
   post("/api/v3/repos/:owner/:repository/issues/:id/comments")(readableUsersOnly { repository =>
     if (context.loginAccount.isEmpty) halt(Unauthorized())
+    if (!isIssueEditable(repository)) halt(Unauthorized())
     (for {
       issueId <- params("id").toIntOpt
       issue <- getIssue(repository.owner, repository.name, issueId.toString)
