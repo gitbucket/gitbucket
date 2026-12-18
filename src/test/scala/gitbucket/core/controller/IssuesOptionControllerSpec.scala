@@ -61,7 +61,11 @@ class IssuesOptionControllerSpec extends AnyFunSuite with BeforeAndAfterAll {
     val repo = server.client("root", "root").createRepository(Repo).autoInit(true).create()
     setIssuesOption(Repo, "ALL")
     val api = s"/api/v3/repos/root/$Repo"
-    assertStatus(server.putApi(s"$api/collaborators/developer", """{"permission":"push"}""", "root", "root"), 200, "add")
+    assertStatus(
+      server.putApi(s"$api/collaborators/developer", """{"permission":"push"}""", "root", "root"),
+      200,
+      "add"
+    )
     assertCreated(server.postApi(s"$api/milestones", """{"title":"m1"}""", "root", "root"), "milestone")
     assertCreated(
       server.postApi(s"$api/issues", s"""{"title":"$IssueTitle","body":"b","milestone":1}""", "root", "root"),
@@ -121,7 +125,11 @@ class IssuesOptionControllerSpec extends AnyFunSuite with BeforeAndAfterAll {
     assertStatus(server.deleteApi(api, "guest", "guest"), 401, "API delete")
     assert(rootComments() == before)
 
-    assertStatus(server.postForm(s"$web/issues/edit_title/2", Seq("title" -> "changed"), "guest", "guest"), 401, "title")
+    assertStatus(
+      server.postForm(s"$web/issues/edit_title/2", Seq("title" -> "changed"), "guest", "guest"),
+      401,
+      "title"
+    )
     assertStatus(server.postForm(s"$web/issues/edit/2", Seq("content" -> "changed"), "guest", "guest"), 401, "body")
     assertStatus(server.getPage(s"$web/issues/_data/2", "guest", "guest"), 401, "issue data")
     assert(server.getApi(s"/api/v3/repos/root/$Repo/issues/2", "root", "root").body.contains("guest issue"))
