@@ -148,6 +148,7 @@ trait PullRequestsControllerBase extends ControllerBase {
   })
 
   get("/:owner/:repository/pull/:id/commits")(referrersOnly { repository =>
+    if (!isIssueReadable(repository)) halt(Unauthorized())
     params("id").toIntOpt.flatMap { issueId =>
       getPullRequest(repository.owner, repository.name, issueId) map { case (issue, pullreq) =>
         val (commits, diffs) =
@@ -181,6 +182,7 @@ trait PullRequestsControllerBase extends ControllerBase {
   })
 
   get("/:owner/:repository/pull/:id/files")(referrersOnly { repository =>
+    if (!isIssueReadable(repository)) halt(Unauthorized())
     params("id").toIntOpt.flatMap { issueId =>
       getPullRequest(repository.owner, repository.name, issueId) map { case (issue, pullreq) =>
         val (commits, diffs) =
@@ -208,6 +210,7 @@ trait PullRequestsControllerBase extends ControllerBase {
   })
 
   ajaxGet("/:owner/:repository/pull/:id/mergeguide")(referrersOnly { repository =>
+    if (!isIssueReadable(repository)) halt(Unauthorized())
     params("id").toIntOpt.flatMap { issueId =>
       getPullRequest(repository.owner, repository.name, issueId) map { case (issue, pullreq) =>
         val conflictMessage = LockUtil.lock(s"${repository.owner}/${repository.name}") {
