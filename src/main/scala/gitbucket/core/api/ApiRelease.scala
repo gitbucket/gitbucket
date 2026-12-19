@@ -1,8 +1,14 @@
 package gitbucket.core.api
 import gitbucket.core.model.{Account, ReleaseAsset, ReleaseTag}
-import gitbucket.core.util.RepositoryName
+import gitbucket.core.util.{FileUtil, RepositoryName}
 
-case class ApiReleaseAsset(name: String, size: Long)(tag: String, fileName: String, repositoryName: RepositoryName) {
+import java.util.Date
+
+case class ApiReleaseAsset(name: String, size: Long, content_type: String, created_at: Date, updated_at: Date)(
+  tag: String,
+  fileName: String,
+  repositoryName: RepositoryName
+) {
   val label = name
   val file_id = fileName
   val browser_download_url = ApiPath(
@@ -12,7 +18,13 @@ case class ApiReleaseAsset(name: String, size: Long)(tag: String, fileName: Stri
 
 object ApiReleaseAsset {
   def apply(asset: ReleaseAsset, repositoryName: RepositoryName): ApiReleaseAsset =
-    ApiReleaseAsset(asset.label, asset.size)(asset.tag, asset.fileName, repositoryName)
+    ApiReleaseAsset(
+      asset.label,
+      asset.size,
+      FileUtil.getMimeType(asset.label),
+      asset.registeredDate,
+      asset.updatedDate
+    )(asset.tag, asset.fileName, repositoryName)
 }
 
 case class ApiRelease(
@@ -20,7 +32,9 @@ case class ApiRelease(
   tag_name: String,
   body: Option[String],
   author: ApiUser,
-  assets: Seq[ApiReleaseAsset]
+  assets: Seq[ApiReleaseAsset],
+  created_at: Date,
+  updated_at: Date
 )
 
 object ApiRelease {
@@ -37,6 +51,8 @@ object ApiRelease {
       ApiUser(author),
       assets.map { asset =>
         ApiReleaseAsset(asset, repositoryName)
-      }
+      },
+      release.registeredDate,
+      release.updatedDate
     )
 }
