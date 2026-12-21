@@ -10,7 +10,7 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/dependency-graph.yml':
         - 'actions/checkout@v7.0.1'
-        - 'sbt/setup-sbt@v1.5.16'
+        - 'sbt/setup-sbt@v1.6.1'
         - 'scalacenter/sbt-dependency-submission@v3'
 dependencies:
     'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9':
@@ -70,9 +70,9 @@ dependencies:
         repo_id: 941189561
         uses:
             - 'carabiner-dev/actions@2fec8bd8e1dcfdea26080648070b4827f1fa0584'
-    'sbt/setup-sbt@v1.5.16':
-        ref: 'v1.5.16'
-        commit: 'sha1-20cf087132cf939c160f0e53f87ba33634003e3e'
+    'sbt/setup-sbt@v1.6.1':
+        ref: 'v1.6.1'
+        commit: 'sha1-9491e4c02f17d1c7117b88ca1d882a6eb61c1895'
         owner_id: 1158012
         repo_id: 818716839
         uses:
