@@ -11,5 +11,5 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: sbt/setup-sbt@v1.5.16
+      - uses: sbt/setup-sbt@v1.6.1
       - uses: scalacenter/sbt-dependency-submission@v3
