@@ -84,9 +84,8 @@ not with a session cookie, and must not store the account in the session.
     trait creates one for every request.
 - GitBucket's own rules (`Authorization` exemption, sign-in without cookies, `X-XSRF-TOKEN`, the cookie, the log line)
   are in `PreProcessControllerBase`. Templates read the token with `context.csrfToken`.
-- Known issue: GitBucket itself still creates a session for every request (`Context.sidebarCollapse`,
-  `ControllerBase.LoginAccount`, `ApiAuthenticationFilter`, Scalatra's `FlashMapSupport`), so the session part of the
-  backport has no effect yet. New code should read the session with `request.getSession(false)` (Scalatra:
-  `sessionOption`) unless it has to store something.
+- GitBucket creates no session for anonymous requests that store nothing (flash messages:
+  `gitbucket.core.scalatra.FlashMapSessionSupport`). New code should read the session with `request.getSession(false)`
+  (Scalatra: `sessionOption`) unless it has to store something.
 - When Scalatra has the change, `ScalatraCsrfTokenSupportCanarySpec` fails; then switch back to Scalatra's trait as
   described in the backport's Scaladoc.
