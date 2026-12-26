@@ -15,8 +15,10 @@ This directory has following structure:
       * /REPO_NAME.git (substance of repository. GitServlet sees this directory)
       * /REPO_NAME.wiki.git (wiki repository)
       * /REPO_NAME
-        * /issues (files attached to issue)
+        * /comments (files attached to issues and comments)
+        * /releases (files attached to releases)
         * /lfs (LFS managed files)
+        * /diff (diff fragments of commit comments)
   * /data
     * /USER_NAME
       * /files
@@ -31,21 +33,22 @@ This directory has following structure:
       * /SESSION_ID (removed at session timeout)
         * current time millis + random 10 alphanumeric chars (temporary file for file uploading)
     * /USER_NAME
-      * /init-REPO_NAME (used in repository creation and removed after it) ... unused since 1.8
-      * /REPO_NAME.wiki (working directory for wiki repository) ... unused since 1.8
       * /REPO_NAME
          * /download (temporary directories are created under this directory)
 ```
 
-There are some ways to specify the data directory instead of the default location.
+There are some ways to specify the data directory instead of the default location. The first one that is set wins:
 
-1. Environment variable __GITBUCKET_HOME__
-2. System property __gitbucket.home__ (e.g. ```-Dgitbucket.home=PATH_TO_DATADIR```)
-3. Command line option for embedded Jetty (e.g. ```java -jar gitbucket.war --data=PATH_TO_DATADIR```)
-4. Context parameter __gitbucket.home__ in web.xml like below:
+1. Context parameter __gitbucket.home__ in web.xml like below:
 ```xml
 <context-param>
   <param-name>gitbucket.home</param-name>
   <param-value>PATH_TO_DATADIR</param-value>
 </context-param>
 ```
+2. System property __gitbucket.home__ (e.g. ```-Dgitbucket.home=PATH_TO_DATADIR```), or the command line option of the embedded Jetty (e.g. ```java -jar gitbucket.war --gitbucket.home=PATH_TO_DATADIR```)
+3. Environment variable __GITBUCKET_HOME__
+
+Without any of them, GitBucket uses __HOME/gitbucket__ if it contains a `version` file, otherwise __HOME/.gitbucket__.
+Anything started without the data directory set on the same machine and user (another GitBucket version, a test run)
+uses the same default directory, so set it explicitly for an instance whose data matters.
