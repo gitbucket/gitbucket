@@ -106,6 +106,7 @@ trait ApiIssueLabelControllerBase extends ControllerBase {
    * https://developer.github.com/v3/issues/labels/#list-labels-on-an-issue
    */
   get("/api/v3/repos/:owner/:repository/issues/:id/labels")(referrersOnly { repository =>
+    if (!isIssueReadable(repository)) halt(Unauthorized())
     JsonFormat(getIssueLabels(repository.owner, repository.name, params("id").toInt).map { l =>
       ApiLabel(l, RepositoryName(repository.owner, repository.name))
     })
