@@ -143,6 +143,7 @@ class IssuesOptionControllerSpec extends AnyFunSuite with BeforeAndAfterAll {
         s"$web/pull/3/files",
         s"$web/pull/3/mergeguide",
         s"$web/milestone/1",
+        s"$web/issues/milestones",
         s"$web/search?q=SECRET&type=issues",
         s"$web/search?q=SECRET&type=pulls"
       )
