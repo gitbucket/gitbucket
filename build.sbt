@@ -33,12 +33,12 @@ libraryDependencies ++= Seq(
   "commons-io"                % "commons-io"                   % "2.22.0",
   "io.github.gitbucket"       % "solidbase"                    % "1.1.0",
   "io.github.gitbucket"       % "markedj"                      % "1.0.21",
-  "org.tukaani"               % "xz"                           % "1.12",
+  "org.tukaani"               % "xz"                           % "1.13",
   "org.apache.commons"        % "commons-compress"             % "1.28.0",
   "org.apache.commons"        % "commons-email"                % "1.6.0",
   "commons-net"               % "commons-net"                  % "3.13.0",
   "org.apache.httpcomponents" % "httpclient"                   % "4.5.14",
-  "org.apache.sshd"           % "apache-sshd"                  % "2.20.1" exclude ("org.slf4j", "slf4j-jdk14") exclude (
+  "org.apache.sshd"           % "apache-sshd"                  % "2.21.0" exclude ("org.slf4j", "slf4j-jdk14") exclude (
     "org.apache.sshd",
     "sshd-mina"
   ) exclude ("org.apache.sshd", "sshd-netty")
@@ -46,10 +46,10 @@ libraryDependencies ++= Seq(
   "org.apache.tika"                 % "tika-core"                 % "4.3.0",
   "com.github.takezoe"             %% "blocking-slick"            % "0.0.14",
   "com.novell.ldap"                 % "jldap"                     % "2009-10-07",
-  "com.h2database"                  % "h2"                        % "2.5.252",
+  "com.h2database"                  % "h2"                        % "2.6.260",
   "org.mariadb.jdbc"                % "mariadb-java-client"       % "2.7.15",
   "org.postgresql"                  % "postgresql"                % "42.7.15",
-  "ch.qos.logback"                  % "logback-classic"           % "1.6.8",
+  "ch.qos.logback"                  % "logback-classic"           % "1.6.10",
   ("com.zaxxer"                     % "HikariCP"                  % "7.1.0").exclude("org.slf4j", "slf4j-api"),
   "com.typesafe"                    % "config"                    % "1.4.10",
   "fr.brouillard.oss.security.xhub" % "xhub4j-core"               % "1.1.0",

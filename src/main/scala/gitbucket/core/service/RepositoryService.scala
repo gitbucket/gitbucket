@@ -85,11 +85,22 @@ trait RepositoryService {
             .map(t => t.requestUserName -> t.requestRepositoryName)
             .update(newUserName, newRepositoryName)
 
+          // Custom field values reference both ISSUE and CUSTOM_FIELD without ON UPDATE CASCADE,
+          // so they are moved by hand
+          val customFieldValues = IssueCustomFields.filter { t =>
+            (t.userName === oldUserName.bind) && (t.repositoryName === oldRepositoryName.bind)
+          }
+          val movedCustomFieldValues =
+            customFieldValues.list.map(_.copy(userName = newUserName, repositoryName = newRepositoryName))
+          customFieldValues.delete
+
           // Rename will cascade via constraint
           Repositories
             .filter(_.byRepository(oldUserName, oldRepositoryName))
             .map(t => t.userName -> t.repositoryName)
             .update(newUserName, newRepositoryName)
+
+          IssueCustomFields.insertAll(movedCustomFieldValues*)
 
           // TODO Drop transferred owner from collaborators?
 
@@ -146,6 +157,8 @@ trait RepositoryService {
     IssueComments.filter(_.byRepository(userName, repositoryName)).delete
     PullRequests.filter(_.byRepository(userName, repositoryName)).delete
     IssueAssignees.filter(_.byRepository(userName, repositoryName)).delete
+    IssueCustomFields.filter(t => (t.userName === userName.bind) && (t.repositoryName === repositoryName.bind)).delete
+    CustomFields.filter(_.byRepository(userName, repositoryName)).delete
     Issues.filter(_.byRepository(userName, repositoryName)).delete
     Priorities.filter(_.byRepository(userName, repositoryName)).delete
     IssueId.filter(_.byRepository(userName, repositoryName)).delete

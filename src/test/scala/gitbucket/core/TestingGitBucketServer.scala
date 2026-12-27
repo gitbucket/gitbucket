@@ -216,6 +216,19 @@ class TestingGitBucketServer(val port: Int = 19999) extends AutoCloseable {
     }
   }
 
+  /** Perform an authenticated GET request with an Accept header and return the status code and the body as bytes. */
+  def getApiBytes(path: String, accept: String, login: String, password: String): (Int, Array[Byte]) = {
+    HttpClientUtil.withHttpClient(None) { httpClient =>
+      val get = new HttpGet(s"http://localhost:$port$path")
+      val credentials = Base64.getEncoder.encodeToString(s"$login:$password".getBytes("UTF-8"))
+      get.setHeader("Authorization", s"Basic $credentials")
+      get.setHeader("Accept", accept)
+      val response = httpClient.execute(get)
+      val responseBody = Option(response.getEntity).map(EntityUtils.toByteArray).getOrElse(Array.emptyByteArray)
+      (response.getStatusLine.getStatusCode, responseBody)
+    }
+  }
+
   /** Perform an authenticated PATCH request with a JSON body and return the status code and response body. */
   def patchApi(path: String, body: String, login: String, password: String): ApiResponse = {
     HttpClientUtil.withHttpClient(None) { httpClient =>

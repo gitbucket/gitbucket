@@ -34,7 +34,8 @@ class IndexController
     with RequestCache
 
 trait IndexControllerBase extends ControllerBase {
-  self: RepositoryService & ActivityService & AccountService & RepositorySearchService & UsersAuthenticator &
+  self: RepositoryService & ActivityService & AccountService & RepositorySearchService & IssuesService &
+    UsersAuthenticator &
     ReferrerAuthenticator & AccessTokenService & AccountFederationService & OpenIDConnectService =>
 
   private case class SignInForm(userName: String, password: String, hash: Option[String])
@@ -312,6 +313,8 @@ trait IndexControllerBase extends ControllerBase {
       }
 
     target.toLowerCase match {
+      case "issues" | "pulls" if !isIssueReadable(repository) => Unauthorized()
+
       case "issues" =>
         gitbucket.core.search.html.issues(
           if (query.nonEmpty) searchIssues(repository.owner, repository.name, query, pullRequest = false) else Nil,

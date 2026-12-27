@@ -12,10 +12,7 @@ jobs:
         java: [17, 25]
     steps:
     - uses: actions/checkout@v7.0.1
-    - run: gh extension install github/gh-actions-lock
-    - run: gh actions-lock --verify
-      env:
-        GH_TOKEN: ${{ github.token }}
+    - uses: github/gh-actions-lock@verify/v0.5.1
     - name: Cache
       uses: actions/cache@v6.1.0
       env:

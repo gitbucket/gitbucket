@@ -40,6 +40,11 @@ class JsonFormatSpec extends AnyFunSuite {
       assert(Extraction.extract[SshPath](JString(url))(formats, implicitly) == SshPath("/octocat/Hello-World.git"))
     }
   }
+  test("apiRepository of a repository without wiki or issues") {
+    val options = repository.options.copy(issuesOption = "DISABLE", wikiOption = "DISABLE")
+    val api = ApiRepository(repository.copy(options = options), apiUser)
+    assert((api.has_issues, api.has_wiki) == (false, false))
+  }
   test("apiCommit") {
     assert(JsonFormat(apiCommit) == expected(jsonCommit(sha1)))
   }

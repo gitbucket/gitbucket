@@ -97,6 +97,63 @@ class RepositoryServiceSpec extends AnyFunSuite with ServiceSpecBase with Reposi
     }
   }
 
+  private val customFieldsService = new CustomFieldsService {}
+
+  private def createIssueWithCustomFieldValue(owner: String, repository: String)(implicit s: Session): Int = {
+    val issueId = dummyService.insertIssue(
+      owner = owner,
+      repository = repository,
+      loginUser = "root",
+      title = "issue title",
+      content = None,
+      milestoneId = None,
+      priorityId = None,
+      isPullRequest = false
+    )
+    val fieldId = customFieldsService.createCustomField(owner, repository, "field", "string", None, true, true)
+    val field = customFieldsService.getCustomField(owner, repository, fieldId).get
+    customFieldsService.insertOrUpdateCustomFieldValue(field, owner, repository, issueId, "value")
+    issueId
+  }
+
+  test("deleteRepository deletes custom fields and their values") {
+    withTestDB { implicit session =>
+      insertRepository("repo", "root", None, false, "main")
+      createIssueWithCustomFieldValue("root", "repo")
+
+      deleteRepository(Repositories.filter(_.byRepository("root", "repo")).first)
+
+      assert(Repositories.filter(_.byRepository("root", "repo")).firstOption.isEmpty)
+      assert(customFieldsService.getCustomFields("root", "repo").isEmpty)
+      assert(IssueCustomFields.list.isEmpty)
+    }
+  }
+
+  test("renameRepository preserves custom fields and their values") {
+    withTestDB { implicit session =>
+      insertRepository("repo", "root", None, false, "main")
+      val issueId = createIssueWithCustomFieldValue("root", "repo")
+
+      renameRepository("root", "repo", "root", "repo2")
+
+      assert(customFieldsService.getCustomFields("root", "repo2").map(_.fieldName) == List("field"))
+      assert(customFieldsService.getCustomFieldValues("root", "repo2", issueId).map(_.value) == List("value"))
+    }
+  }
+
+  test("renameRepository preserves custom fields and their values when changing owners") {
+    withTestDB { implicit session =>
+      generateNewAccount("tester")
+      insertRepository("repo", "root", None, false, "main")
+      val issueId = createIssueWithCustomFieldValue("root", "repo")
+
+      renameRepository("root", "repo", "tester", "repo2")
+
+      assert(customFieldsService.getCustomFields("tester", "repo2").map(_.fieldName) == List("field"))
+      assert(customFieldsService.getCustomFieldValues("tester", "repo2", issueId).map(_.value) == List("value"))
+    }
+  }
+
   test("renameRepository preserves the repository id") {
     withTestDB { implicit session =>
       generateNewAccount("tester")
