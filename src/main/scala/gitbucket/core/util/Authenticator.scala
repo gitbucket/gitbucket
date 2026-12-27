@@ -104,7 +104,7 @@ trait ReferrerAuthenticator { self: ControllerBase & RepositoryService & Account
 }
 
 /**
- * Allows only signed in users who have read permission for the repository.
+ * Allows only guests and signed in users who can access the repository, like `ReferrerAuthenticator`.
  */
 trait ReadableUsersAuthenticator { self: ControllerBase & RepositoryService & AccountService =>
   protected def readableUsersOnly(action: RepositoryInfo => Any) = { authenticate(action) }

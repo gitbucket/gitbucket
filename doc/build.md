@@ -77,7 +77,7 @@ Before running tests, you need to install Docker.
 
 ```shell
 # macOS — see Docker docs for Linux/Windows installation
-brew cask install docker
+brew install --cask docker
 open /Applications/Docker.app
 ```
 
@@ -92,3 +92,23 @@ If you don't have Docker, you can skip Docker tests which require Docker as foll
 ```shell
 ./sbt "testOnly * -- -l ExternalDBTest"
 ```
+
+Tests that start GitBucket (e.g. `ApiIntegrationTest`, specs using `TestingGitBucketServer`) serve the web application from `target/webapp`. Run `./sbt package` after changing the source, otherwise they test the previous build.
+
+Before sending a pull request
+--------
+
+CI runs the following commands; run them before pushing:
+
+```shell
+./sbt scalafmtSbtCheck scalafmtCheckAll test doc
+./sbt executable
+```
+
+`./sbt scalafmtAll scalafmtSbt` formats the code; a formatting error fails the CI build.
+
+The code is being prepared for Scala 3: write self types with `&` (`self: RepositoryService & AccountService =>`).
+
+If you change a workflow in `.github/workflows`, regenerate `.github/workflows/actions.lock` with the [`gh actions-lock`](https://github.com/github/gh-actions-lock) extension.
+
+Plugins are compiled against GitBucket's classes. Renaming or removing a public method, or changing the parameters of a case class that plugins create (e.g. the `Api*` classes), breaks plugins built for an earlier version at runtime (`NoSuchMethodError`); such changes need a note in the release notes.

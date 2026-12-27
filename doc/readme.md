@@ -11,3 +11,5 @@ Developer's Guide
  * [Automatic Schema Updating](auto_update.md)
  * [Release Operation](release.md)
  * [Licenses](licenses.md)
+
+See also the [Contributing guidelines](../.github/CONTRIBUTING.md).
