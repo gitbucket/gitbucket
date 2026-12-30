@@ -6,7 +6,7 @@ val GitBucketVersion = "4.48.0"
 // On a Scalatra upgrade, check the backports in src/main/scala/gitbucket/core/scalatra (see their Scaladoc)
 val ScalatraVersion = "3.2.1"
 val JettyVersion = "10.0.26"
-val JgitVersion = "6.10.1.202505221210-r"
+val JgitVersion = "8.0.0.202612020050-r"
 
 lazy val root = (project in file("."))
   .enablePlugins(SbtTwirl, ContainerPlugin)
