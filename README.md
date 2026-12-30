@@ -46,6 +46,19 @@ GitBucket has a plug-in system that allows extra functionality. Officially the f
 
 You can find more plugins made by the community at [GitBucket community plugins](https://github.com/gitbucket/gitbucket/wiki/Community-Plugins).
 
+Issue and Pull Request Templates
+-----------
+Repository maintainers can prefill the issue and pull request forms with Markdown templates.
+
+Create one of these files in the repository's default branch:
+
+- `ISSUE_TEMPLATE.md` for new issues.
+- `PULL_REQUEST_TEMPLATE.md` for new pull requests.
+
+GitBucket also accepts the `.markdown` extension and looks in the `.gitbucket` directory when the file is not in the repository root. For example, `.gitbucket/ISSUE_TEMPLATE.md` works for issues. Root templates take precedence over templates in `.gitbucket`.
+
+The file contents are shown in the description field when a user opens the corresponding form, so headings, checklists and other Markdown can guide the report or contribution.
+
 Building and Development
 -----------
 If you want to try the development version of GitBucket, or want to contribute to the project, please see the [Developer's Guide](https://github.com/gitbucket/gitbucket/blob/master/doc/readme.md).
