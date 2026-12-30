@@ -204,7 +204,8 @@ trait RepositorySettingsControllerBase extends ControllerBase {
     if (!repository.branchList.contains(branch)) {
       redirect(s"/${repository.owner}/${repository.name}/settings/branches")
     } else {
-      val protection = ApiBranchProtectionResponse(getProtectedBranchInfo(repository.owner, repository.name, branch))
+      val protectionInfo = getProtectedBranchInfo(repository.owner, repository.name, branch)
+      val protection = ApiBranchProtectionResponse(protectionInfo, protectionInfo.restrictionsAccounts)
       val lastWeeks = getRecentStatusContexts(
         repository.owner,
         repository.name,

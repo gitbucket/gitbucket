@@ -43,7 +43,11 @@ trait ApiRepositoryBranchControllerBase extends ControllerBase {
       } yield {
         val protection = getProtectedBranchInfo(repository.owner, repository.name, branch)
         JsonFormat(
-          ApiBranch(branch, ApiBranchCommit(br.commitId), ApiBranchProtectionResponse(protection))(
+          ApiBranch(
+            branch,
+            ApiBranchCommit(br.commitId),
+            ApiBranchProtectionResponse(protection, protection.restrictionsAccounts)
+          )(
             RepositoryName(repository)
           )
         )
@@ -60,7 +64,7 @@ trait ApiRepositoryBranchControllerBase extends ControllerBase {
     if (repository.branchList.contains(branch)) {
       val protection = getProtectedBranchInfo(repository.owner, repository.name, branch)
       JsonFormat(
-        ApiBranchProtectionResponse(protection)
+        ApiBranchProtectionResponse(protection, protection.restrictionsAccounts)
       )
     } else { NotFound() }
   })
@@ -140,7 +144,7 @@ trait ApiRepositoryBranchControllerBase extends ControllerBase {
       if (repository.branchList.contains(branch)) {
         val protection = getProtectedBranchInfo(repository.owner, repository.name, branch)
         JsonFormat(
-          ApiBranchProtectionResponse(protection).required_status_checks
+          ApiBranchProtectionResponse.requiredStatusChecks(protection)
         )
       } else { NotFound() }
   })
@@ -281,7 +285,8 @@ trait ApiRepositoryBranchControllerBase extends ControllerBase {
         } else {
           disableBranchProtection(repository.owner, repository.name, branch)
         }
-        val response = ApiBranchProtectionResponse(getProtectedBranchInfo(repository.owner, repository.name, branch))
+        val updated = getProtectedBranchInfo(repository.owner, repository.name, branch)
+        val response = ApiBranchProtectionResponse(updated, updated.restrictionsAccounts)
         JsonFormat(ApiBranch(branch, ApiBranchCommit(br.commitId), response)(RepositoryName(repository)))
       }) getOrElse NotFound()
     }

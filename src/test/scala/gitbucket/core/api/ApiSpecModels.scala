@@ -1,7 +1,5 @@
 package gitbucket.core.api
 
-import gitbucket.core.api.ApiBranchProtectionResponse.Restrictions
-
 import java.util.{Calendar, Date, TimeZone}
 import gitbucket.core.model.*
 import gitbucket.core.plugin.PluginInfo
@@ -370,22 +368,17 @@ object ApiSpecModels {
       enabled = true,
       contexts = Some(Seq("continuous-integration/travis-ci")),
       enforceAdmins = true,
-      restrictionsUsers = Some(Seq("admin"))
-    )
+      restrictionsUsers = Some(Seq("octocat"))
+    ),
+    restrictionsAccounts = Seq(account)
   )
 
-  val apiBranchProtectionInput: ApiBranchProtectionResponse = new ApiBranchProtectionResponse(
-    url = None,
+  val apiBranchProtectionInput: ApiBranchProtectionRequest = ApiBranchProtectionRequest(
     enabled = true,
     required_status_checks = Some(
-      ApiBranchProtectionResponse.Status(
-        url = None,
-        enforcement_level = ApiBranchProtectionResponse.Everyone,
-        contexts = Seq("continuous-integration/travis-ci"),
-        contexts_url = None
-      )
+      ApiBranchProtectionRequest.Status(contexts = Seq("continuous-integration/travis-ci"))
     ),
-    restrictions = Some(Restrictions(users = Seq("admin"))),
+    restrictions = Some(ApiBranchProtectionRequest.Restrictions(users = Seq("admin"))),
     enforce_admins = None
   )
 
@@ -761,7 +754,21 @@ object ApiSpecModels {
          |"contexts_url":"http://gitbucket.exmple.com/api/v3/repos/octocat/Hello-World/branches/main/protection/required_status_checks/contexts"
        |},
        |"restrictions":{
-         |"users":["admin"]
+         |"url":"http://gitbucket.exmple.com/api/v3/repos/octocat/Hello-World/branches/main/protection/restrictions",
+         |"users_url":"http://gitbucket.exmple.com/api/v3/repos/octocat/Hello-World/branches/main/protection/restrictions/users",
+         |"teams_url":"http://gitbucket.exmple.com/api/v3/repos/octocat/Hello-World/branches/main/protection/restrictions/teams",
+         |"apps_url":"http://gitbucket.exmple.com/api/v3/repos/octocat/Hello-World/branches/main/protection/restrictions/apps",
+         |"users":[{
+           |"id":1,
+           |"login":"octocat",
+           |"type":"User",
+           |"site_admin":false,
+           |"url":"http://gitbucket.exmple.com/api/v3/users/octocat",
+           |"html_url":"http://gitbucket.exmple.com/octocat",
+           |"avatar_url":"http://gitbucket.exmple.com/octocat/_avatar"
+         |}],
+         |"teams":[],
+         |"apps":[]
        |},
        |"enforce_admins":{
          |"enabled":true

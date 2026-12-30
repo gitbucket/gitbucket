@@ -80,7 +80,7 @@ class JsonFormatSpec extends AnyFunSuite {
   }
   test("deserialize apiBranchProtection") {
     assert(
-      JsonMethods.parse(jsonBranchProtectionInput).extract[ApiBranchProtectionResponse] == apiBranchProtectionInput
+      JsonMethods.parse(jsonBranchProtectionInput).extract[ApiBranchProtectionRequest] == apiBranchProtectionInput
     )
   }
   test("apiBranch") {
