@@ -3,7 +3,14 @@ package gitbucket.core.service
 import gitbucket.core.plugin.ReceiveHook
 import gitbucket.core.model.Profile.*
 import gitbucket.core.model.Profile.profile.blockingApi.*
-import gitbucket.core.model.{CommitState, ProtectedBranch, ProtectedBranchContext, ProtectedBranchRestriction, Role}
+import gitbucket.core.model.{
+  Account,
+  CommitState,
+  ProtectedBranch,
+  ProtectedBranchContext,
+  ProtectedBranchRestriction,
+  Role
+}
 import org.eclipse.jgit.transport.{ReceiveCommand, ReceivePack}
 
 trait ProtectedBranchService {
@@ -22,7 +29,8 @@ trait ProtectedBranchService {
       .groupBy(_._1)
       .headOption
       .map { (p: (ProtectedBranch, List[(ProtectedBranch, (Option[String], Option[String]))])) =>
-        p._1 -> (p._2.flatMap(_._2._1), p._2.flatMap(_._2._2))
+        // the two joins repeat each context for every user and each user for every context
+        p._1 -> (p._2.flatMap(_._2._1).distinct, p._2.flatMap(_._2._2).distinct)
       }
       .map { case (t1, (contexts, users)) =>
         new ProtectedBranchInfo(
@@ -167,6 +175,15 @@ object ProtectedBranchService {
             }
           } else false
         }
+
+    /**
+     * The accounts of the users who can push to the branch, including disabled ones, which stay on the list.
+     */
+    def restrictionsAccounts(implicit session: Session): Seq[Account] = {
+      val users = restrictionsUsers.getOrElse(Nil)
+      val accounts = getAccountsByUserNames(users.toSet, Set.empty, includeRemoved = true)
+      users.flatMap(accounts.get)
+    }
 
     /**
      * Can't be force pushed

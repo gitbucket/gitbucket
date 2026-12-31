@@ -8,6 +8,8 @@ import org.apache.http.client.methods.{HttpGet, HttpPost, HttpPut}
 import org.apache.http.entity.StringEntity
 import org.apache.http.impl.client.HttpClients
 import org.apache.http.util.EntityUtils
+import org.json4s.*
+import org.json4s.jackson.JsonMethods.parse
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.funsuite.AnyFunSuite
 
@@ -233,6 +235,52 @@ class ApiPermissionSpec extends AnyFunSuite with BeforeAndAfterAll {
     assert(accepted.isEmpty, accepted.map { case (label, status) => s"$label: $status" }.mkString(", "))
     assert(repo.getBranch("main").getSHA1 == mainId, "main was changed")
     assertStatus(server.deleteApi(s"$path/heads/unrelated", "developer", "developer"), 204, "delete unprotected")
+  }
+
+  test("branch protection takes login names and returns the users as objects, as GitHub does") {
+    server.client("root", "root").createRepository("restricted_repo").autoInit(true).create()
+    server.createUser("leaver", "leaver", "leaver@example.invalid", "root", "root")
+    val branch = "/api/v3/repos/root/restricted_repo/branches/main"
+    val protect = server.patchApi(
+      branch,
+      """{"protection":{"enabled":true,"required_status_checks":{"contexts":["build","test"]},"restrictions":{"users":["root","leaver"]}}}""",
+      "root",
+      "root"
+    )
+    assertStatus(protect, 200, "owner protects")
+
+    def check(json: JValue, label: String): Unit = {
+      val restrictions = json \ "restrictions"
+      val JArray(users) = restrictions \ "users": @unchecked
+      assert(users.map(_ \ "login").toSet == Set(JString("root"), JString("leaver")), label)
+      assert(users.sizeIs == 2, label)
+      assert(users.forall(user => (user \ "id").isInstanceOf[JInt]), label)
+      assert(users.forall(user => user \ "name" == JNothing && user \ "email" == JNothing), label)
+      Seq("url" -> "", "users_url" -> "/users", "teams_url" -> "/teams", "apps_url" -> "/apps").foreach {
+        case (field, path) =>
+          val JString(url) = restrictions \ field: @unchecked
+          assert(url.endsWith(s"$branch/protection/restrictions$path"), label)
+      }
+      assert(restrictions \ "teams" == JArray(Nil), label)
+      assert(restrictions \ "apps" == JArray(Nil), label)
+      assert((json \ "required_status_checks" \ "contexts").children.sizeIs == 2, label)
+    }
+    def checkAll(label: String): Unit = {
+      check(parse(server.getApi(branch, "root", "root").body) \ "protection", s"$label: branch")
+      check(parse(server.getApi(s"$branch/protection", "root", "root").body), s"$label: protection")
+      val statusChecks = parse(server.getApi(s"$branch/protection/required_status_checks", "root", "root").body)
+      assert((statusChecks \ "contexts").children.toSet == Set(JString("build"), JString("test")), label)
+      val page = server.getPage("/root/restricted_repo/settings/branches/main", "root", "root")
+      assertStatus(page, 200, s"$label: settings page")
+      Seq("root", "leaver").foreach { user =>
+        assert(page.body.contains(s"addUserToListHTML('$user', '#restrictions-user-list')"), s"$label: settings page")
+      }
+    }
+    check(parse(protect.body) \ "protection", "reply to the update")
+    checkAll("enabled accounts")
+
+    server.suspendUser("leaver", "root", "root")
+    checkAll("a disabled account")
   }
 
   test("merging respects the push restrictions of the base branch") {

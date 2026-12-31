@@ -167,7 +167,7 @@ $(function() {
 
   @protection.restrictions.map(_.users).map { users =>
     @users.map { user =>
-      addUserToListHTML('@user', '#restrictions-user-list');
+      addUserToListHTML('@user.login', '#restrictions-user-list');
     }
   }
 
